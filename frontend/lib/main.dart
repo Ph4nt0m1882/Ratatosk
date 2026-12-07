@@ -65,7 +65,8 @@ class _RatatoskAppState extends State<RatatoskApp> {
     _authRepository = AuthRepository(apiClient: _apiClient);
     _chatRepository = ChatRepository(apiClient: _apiClient);
     _authViewModel = AuthViewModel(authRepository: _authRepository)
-      ..addListener(_onAuthChanged);
+      ..addListener(_onAuthChanged)
+      ..restoreSession();
   }
 
   void _onAuthChanged() {
@@ -73,7 +74,8 @@ class _RatatoskAppState extends State<RatatoskApp> {
     setState(() {
       if (session == null) {
         _chatViewModel = null;
-      } else if (_chatViewModel?.session.accessToken != session.accessToken) {
+      } else if (_chatViewModel?.session.userId != session.userId ||
+          _chatViewModel?.session.serverUrl != session.serverUrl) {
         _chatViewModel = ChatViewModel(
           chatRepository: _chatRepository,
           session: session,

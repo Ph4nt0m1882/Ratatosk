@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 from ratatosk.providers.google import GoogleProvider
+from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
@@ -105,6 +106,7 @@ class RatatoskProvider(BaseProvider):
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
         unlocked_tools: list[str] | None = None,
+        instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """automatically route the chat request to the appropriate subprovider based on the model."""
         target_provider, clean_model = await self._get_provider_for_model(model)
@@ -119,6 +121,7 @@ class RatatoskProvider(BaseProvider):
             temperature=temperature,
             enable_builtin_tools=enable_builtin_tools,
             unlocked_tools=unlocked_tools,
+            instant_context=instant_context,
         ):
             yield event
 

@@ -87,7 +87,7 @@
   "hubPlaySubtitle": "AI Tamagotchi, procedural dungeons, and Layton-style riddles",
   "hubPlayDetails": "AI Tamagotchi, Mystery Dungeon & Riddles",
   "welcomeResumeSection": "Pick up where you left off",
-  "composerHint": "Write a message, ask a question, or request a drawing...",
+  "composerHint": "Write a message, @ to activate a rule, / for commands...",
   "composerAttach": "Attach",
   "composerAttachTooltip": "Attach an image or file",
   "composerSend": "Send",
@@ -229,5 +229,112 @@
   "commonCancel": "Cancel",
   "commonSave": "Save",
   "commonDelete": "Delete",
-  "commonRefresh": "Refresh"
+  "commonRefresh": "Refresh",
+  "signalsLabel": "Signals",
+  "signalsSubtitle": "Choose which live details accompany your message.",
+  "signalsExpandTooltip": "Expand signals",
+  "signalsCollapseTooltip": "Collapse signals",
+  "signalsDateTimeTitle": "Date & Time",
+  "signalsDateTimeDesc": "Local clock & timezone",
+  "signalsLocaleTitle": "App Language",
+  "signalsLocaleDesc": "Active UI language",
+  "signalsDeviceTitle": "Device",
+  "signalsLocationTitle": "Location",
+  "signalsLocationDesc": "City or coordinates",
+  "signalsWeatherTitle": "Local Weather",
+  "signalsWeatherDesc": "Live sky & temperature",
+  "signalsClipboardTitle": "Clipboard",
+  "signalsClipboardDesc": "Attach copied text",
+  "signalsCityHint": "Search street, address, or city...",
+  "signalsDetectButton": "Locate me",
+  "signalsCoarseLocationHint": "Approximate network position — click the map or search your street for exact precision",
+  "signalsStagingEmpty": "Click to attach an image or file to your message",
+  "signalsMapClickHint": "Click anywhere on the map to place your exact pin",
+  "signalsWeatherNeedLocation": "Select a location on the map first to load live local weather.",
+  "signalsOpenMapButton": "Choose on map",
+  "signalsClipboardEmpty": "Your clipboard is currently empty.",
+  "signalsClipboardRefresh": "Read clipboard",
+  "signalsSharedBadge": "Shared with message",
+  "signalsNotSharedBadge": "Not shared",
+  "signalsAttachmentsLabel": "Attachments",
+  "settingsNavCustomizationsTitle": "AI Context",
+  "settingsNavCustomizationsSub": "Persona, rules & /commands",
+  "custSectionTitle": "Dynamic AI Context",
+  "custSectionSubtitle": "Shape your Persona memory, behavioral Rules (@), and Slash Commands (/).",
+  "custTabPersona": "Persona ({count})",
+  "@custTabPersona": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "custTabRules": "Rules ({count})",
+  "@custTabRules": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "custTabCommands": "Commands ({count})",
+  "@custTabCommands": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "custOfflineNotice": "Connect to a live Ratatosk server to manage Persona, Rules, and Commands.",
+  "custScopeGlobal": "Global",
+  "custScopePersonal": "Personal",
+  "custGlobalToggle": "Global (shared with all users — Admin)",
+  "custImportMarkdown": "Import .md",
+  "custAddButton": "Create",
+  "custEditTooltip": "Edit",
+  "personaIntro": "Core facets are always included in your profile. Thematic facets are recalled automatically by semantic vector search and enriched in the background.",
+  "personaAddButton": "Add facet",
+  "personaEmpty": "No Persona facets yet. Add your core preferences or chat naturally so Ratatosk learns over time.",
+  "personaCoreBadge": "Core (Always)",
+  "personaSemanticBadge": "Semantic Vector",
+  "personaTitleField": "Facet title (e.g. Tech Stack, Culinary Tastes)",
+  "personaItemsField": "Bullet points (one fact or preference per line)",
+  "personaCoreToggle": "Core facet (always injected in every conversation)",
+  "rulesIntro": "Combine permanent guardrails, semantic auto-rules, @manual mentions, and file/task scoped rules.",
+  "rulesEmpty": "No rules configured yet. Create a rule or import a Markdown (.md / .mdc) file.",
+  "ruleModeAlways": "Always",
+  "ruleModeAuto": "Auto (Vector)",
+  "ruleModeManual": "Manual (@mention)",
+  "ruleModeScoped": "Scoped (Files / Tasks)",
+  "ruleNameField": "Rule slug (e.g. concise-code, safe-images)",
+  "ruleDescField": "Short description (optional)",
+  "ruleTriggerField": "Trigger mode",
+  "ruleAppRulesField": "When should this auto-trigger? (semantic description)",
+  "ruleFilePatternsField": "File patterns / MIME globs (comma-separated, e.g. *.dart, image/*)",
+  "ruleTargetTasksLabel": "Target AI capabilities (optional filter or scoped trigger)",
+  "ruleContentField": "Rule instructions (Markdown)",
+  "commandsIntro": "Type /command at the start of a message. Use {placeholder} in the template to inject trailing text.",
+  "@commandsIntro": {
+    "placeholders": {
+      "placeholder": {
+        "type": "String"
+      }
+    }
+  },
+  "commandsEmpty": "No slash commands yet. Create a /command or import a .md file.",
+  "commandNameField": "Command name without / (e.g. translate, review-pr)",
+  "commandDescField": "Short description (shown in / autocomplete)",
+  "commandContentField": "Prompt template (supports {placeholder} placeholder)",
+  "@commandContentField": {
+    "placeholders": {
+      "placeholder": {
+        "type": "String"
+      }
+    }
+  },
+  "composerCommandsHeader": "Slash Commands",
+  "composerRulesHeader": "Rules (@mention)",
+  "composerManageCustomizations": "Manage",
+  "composerCustomizationsPill": "Rules & /",
+  "composerCustomizationsTooltip": "Manage Persona, @rules, and /commands"
 }

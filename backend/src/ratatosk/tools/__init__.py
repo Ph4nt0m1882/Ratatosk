@@ -38,7 +38,7 @@ from .mcp import (
     open_mcp_client,
     sanitize_mcp_name,
 )
-from .server import manage_conversation, reset_server
+from .server import inspect_conversation, manage_conversation, reset_server
 
 __all__ = [
     "GENERATE_IMAGE_TOOL_NAME",
@@ -69,6 +69,7 @@ __all__ = [
     "fetch_and_store_web_image",
     "find_grounding_insert_offset",
     "get_active_mcp_servers",
+    "inspect_conversation",
     "manage_conversation",
     "open_mcp_client",
     "reset_server",

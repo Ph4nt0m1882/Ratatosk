@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../domain/models/chat_models.dart';
+import '../../domain/models/customization_models.dart';
 import '../../domain/models/user_session.dart';
 import '../services/ratatosk_api_client.dart';
 
@@ -64,6 +65,18 @@ class ChatRepository {
   ) =>
       _apiClient.downloadAttachmentBytes(session, attachmentId);
 
+  Future<List<RuleModel>> getRules(
+    UserSession session, {
+    bool onlyActive = true,
+  }) =>
+      _apiClient.listRules(session, onlyActive: onlyActive);
+
+  Future<List<CommandModel>> getCommands(
+    UserSession session, {
+    bool onlyActive = true,
+  }) =>
+      _apiClient.listCommands(session, onlyActive: onlyActive);
+
   Stream<SseFrame> streamChat({
     required UserSession session,
     required String model,
@@ -74,6 +87,7 @@ class ChatRepository {
     double temperature = 0.7,
     bool enableBuiltinTools = true,
     List<String> unlockedTools = const [],
+    Map<String, dynamic>? instantContext,
   }) =>
       _apiClient.streamChat(
         session: session,
@@ -85,5 +99,6 @@ class ChatRepository {
         temperature: temperature,
         enableBuiltinTools: enableBuiltinTools,
         unlockedTools: unlockedTools,
+        instantContext: instantContext,
       );
 }

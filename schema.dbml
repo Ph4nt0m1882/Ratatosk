@@ -1,0 +1,269 @@
+// Ratatosk — Unified Relational & Vector Database Schema (DBML)
+// Compatible with dbdiagram.io, DBML CLI, and VS Code DBML extensions.
+// Local mode: SQLite | Server mode: PostgreSQL (+ JSONB / pgvector)
+
+Project Ratatosk {
+  database_type: 'PostgreSQL'
+  Note: 'Universal and self-hosted AI orchestrator database schema'
+}
+
+// ==================== 1. IDENTITY, GOVERNANCE & TELEMETRY ====================
+
+Table access_policies [headercolor: #7C3AED] {
+  id varchar(36) [pk]
+  name varchar(100) [unique, not null]
+  allowed_models jsonb
+  blocked_models jsonb
+  can_generate_image boolean [not null, default: true]
+  can_generate_video boolean [not null, default: true]
+  can_use_mcp boolean [not null, default: true]
+  max_daily_tokens integer
+  max_daily_cost numeric(10,4)
+  updated_at timestamptz [not null]
+}
+
+Table users [headercolor: #2563EB] {
+  id varchar(36) [pk]
+  policy_id varchar(36) [null, note: 'Optional access & quota policy']
+  username varchar(255) [unique, not null]
+  email varchar(255) [unique]
+  hashed_password varchar(255) [null, note: 'Optional in single-user local mode']
+  is_active boolean [not null, default: true]
+  is_admin boolean [not null, default: false]
+  created_at timestamptz [not null]
+}
+
+Table user_sessions [headercolor: #2563EB] {
+  id varchar(36) [pk]
+  user_id varchar(36) [not null]
+  device_name varchar(255)
+  token_hash varchar(255) [unique, not null]
+  expires_at timestamptz [not null]
+  created_at timestamptz [not null]
+}
+
+Table usage_logs [headercolor: #7C3AED] {
+  id varchar(36) [pk]
+  user_id varchar(36) [not null, note: 'Linked to user so telemetry survives conversation/item deletion']
+  conversation_id varchar(36) [null, note: 'Optional link for 1-query conversation total cost']
+  message_id varchar(36) [null, note: 'Optional link to the message that incurred this cost']
+  attachment_id varchar(36) [null, note: 'Optional link to a generated attachment (image, audio, video)']
+  provider varchar(50) [not null]
+  model varchar(100) [not null]
+  operation_type varchar(50) [not null, note: 'chat, image_gen, embedding, inspect_worker']
+  input_tokens integer [not null, default: 0]
+  output_tokens integer [not null, default: 0]
+  thoughts_tokens integer [not null, default: 0]
+  cost_usd float [not null, default: 0, note: 'Canonical cost in USD converted to active UI currency on read']
+  created_at timestamptz [not null]
+
+  indexes {
+    (conversation_id) [name: 'ix_usage_logs_conv']
+    (attachment_id) [name: 'ix_usage_logs_att']
+    (user_id, created_at) [name: 'ix_usage_logs_user_created']
+  }
+}
+
+// ==================== 2. CONVERSATIONS, MESSAGES & MEDIA ====================
+
+Table conversations [headercolor: #059669] {
+  id varchar(36) [pk]
+  user_id varchar(36) [not null]
+  title varchar(255) [not null, default: 'New Conversation']
+  title_auto boolean [not null, default: true]
+  archived boolean [not null, default: false]
+  cache_anchor varchar(36)
+  ai_notes text [null, note: 'Rolling conversation scratchpad updated by inspect_conversation']
+  analyzed_at timestamptz [not null, note: 'Watermark for incremental AI notes & Persona inspection']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table messages [headercolor: #059669] {
+  id varchar(36) [pk]
+  conversation_id varchar(36) [not null]
+  role varchar(50) [not null]
+  model varchar(100) [not null, note: 'Turn-by-turn model selection']
+  content text [not null]
+  parts jsonb
+  token_count integer
+  cost float
+  created_at timestamptz [not null]
+
+  indexes {
+    (conversation_id, created_at, id) [name: 'ix_messages_conv_created']
+  }
+}
+
+Table attachments [headercolor: #0D9488] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null]
+  source varchar(100) [not null, default: 'upload']
+  file_hash varchar(64)
+  mime_type varchar(255) [not null]
+  file_path text
+  external_uri text
+  file_size bigint [not null, default: 0]
+  width integer
+  height integer
+  description text
+  is_generated boolean [not null, default: false]
+  created_at timestamptz [not null]
+  expires_at timestamptz
+
+  indexes {
+    (user_id, source, file_hash) [name: 'ix_attachments_dedup']
+  }
+}
+
+Table message_attachments [headercolor: #0D9488] {
+  message_id varchar(36) [not null]
+  attachment_id varchar(36) [not null]
+  filename varchar(255) [not null]
+
+  indexes {
+    (message_id, attachment_id) [pk]
+  }
+}
+
+// ==================== 3. DYNAMIC CONTEXT, PERSONA & RAG ====================
+
+Table personas [headercolor: #D97706] {
+  id varchar(36) [pk]
+  user_id varchar(36) [not null]
+  title varchar(255) [not null, note: 'Semantic topic label (e.g. Cinema — Favorite Movies)']
+  items jsonb [not null, note: 'List of atomic facts/preferences under this topic']
+  is_core boolean [not null, default: false, note: 'true = always injected; false = retrieved via vector similarity']
+  embedding vector [null, note: 'Vector embedding of title for semantic retrieval']
+  embedding_model varchar(100)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, is_core) [name: 'ix_personas_user_core']
+  }
+}
+
+Table documents [headercolor: #D97706] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = shared instance document; set = private user document']
+  filename varchar(255) [not null]
+  mime_type varchar(100) [not null]
+  file_path text [not null]
+  file_size bigint [not null]
+  created_at timestamptz [not null]
+}
+
+Table document_chunks [headercolor: #D97706] {
+  id varchar(36) [pk]
+  document_id varchar(36) [not null]
+  chunk_index integer [not null]
+  content text [not null]
+  embedding vector [not null]
+  metadata jsonb
+}
+
+// ==================== 4. PROMPTS, TOOLS & CUSTOMIZATIONS ====================
+
+Table system_prompts [headercolor: #475569] {
+  id varchar(36) [pk]
+  name varchar(255) [not null]
+  hierarchy integer [unique, not null, default: 0]
+  description text
+  content text [not null]
+  is_active boolean [not null, default: true]
+  is_default boolean [not null, default: false]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table rules [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = global admin rule; set = personal user rule']
+  name varchar(150) [not null, note: 'Slug usable for manual @name invocation']
+  description text
+  content text [not null]
+  trigger_mode varchar(32) [not null, default: 'always', note: 'always, auto, manual, scoped']
+  application_rules text [null, note: 'Semantic condition embedded when trigger_mode = auto']
+  file_patterns jsonb [null, note: 'Filename globs or MIME patterns (e.g. *.dart, image/*) for scoped mode']
+  target_tasks jsonb [null, note: 'AI tasks (e.g. text-to-image, text-to-video, text-to-speech) for scoped mode']
+  embedding vector [null, note: 'Vector embedding of application_rules for auto semantic trigger']
+  embedding_model varchar(100)
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, name) [name: 'ix_rules_user_name']
+    (user_id, is_active) [name: 'ix_rules_user_active']
+  }
+}
+
+Table commands [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = global admin /command; set = personal user /command']
+  name varchar(100) [not null, note: 'Slash command name without leading slash']
+  description text
+  content text [not null, note: 'Prompt template supporting optional {{args}} placeholder']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, name) [name: 'ix_commands_user_name']
+  }
+}
+
+Table mcp_servers [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = global server; set = personal user server']
+  name varchar(100) [not null]
+  transport varchar(50) [not null, default: 'stdio']
+  command_or_url text [not null]
+  args jsonb
+  env_or_headers jsonb
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, name) [name: 'ix_mcp_servers_user_name']
+  }
+}
+
+Table hooks [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'Applies to both MCP tools and native built-in tools']
+  name varchar(100) [not null]
+  tool_pattern varchar(255) [not null]
+  event varchar(50) [not null]
+  action varchar(50) [not null]
+  condition text
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// ==================== RELATIONSHIPS ====================
+
+Ref: users.policy_id >? access_policies.id [delete: set null]
+Ref: user_sessions.user_id > users.id [delete: cascade]
+Ref: usage_logs.user_id > users.id [delete: cascade]
+Ref: usage_logs.conversation_id >? conversations.id [delete: set null]
+Ref: usage_logs.message_id >? messages.id [delete: set null]
+Ref: usage_logs.attachment_id >? attachments.id [delete: set null]
+
+Ref: conversations.user_id > users.id [delete: cascade]
+Ref: messages.conversation_id > conversations.id [delete: cascade]
+Ref: attachments.user_id >? users.id [delete: set null]
+Ref: message_attachments.message_id > messages.id [delete: cascade]
+Ref: message_attachments.attachment_id > attachments.id [delete: restrict]
+
+Ref: personas.user_id > users.id [delete: cascade]
+Ref: documents.user_id >? users.id [delete: cascade]
+Ref: document_chunks.document_id > documents.id [delete: cascade]
+
+Ref: rules.user_id >? users.id [delete: cascade]
+Ref: commands.user_id >? users.id [delete: cascade]
+Ref: mcp_servers.user_id >? users.id [delete: cascade]
+Ref: hooks.user_id >? users.id [delete: cascade]

@@ -154,7 +154,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get composerHint =>
-      'Write a message, ask a question, or request a drawing...';
+      'Write a message, @ to activate a rule, / for commands...';
 
   @override
   String get composerAttach => 'Attach';
@@ -435,4 +435,250 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonRefresh => 'Refresh';
+
+  @override
+  String get signalsLabel => 'Signals';
+
+  @override
+  String get signalsSubtitle =>
+      'Choose which live details accompany your message.';
+
+  @override
+  String get signalsExpandTooltip => 'Expand signals';
+
+  @override
+  String get signalsCollapseTooltip => 'Collapse signals';
+
+  @override
+  String get signalsDateTimeTitle => 'Date & Time';
+
+  @override
+  String get signalsDateTimeDesc => 'Local clock & timezone';
+
+  @override
+  String get signalsLocaleTitle => 'App Language';
+
+  @override
+  String get signalsLocaleDesc => 'Active UI language';
+
+  @override
+  String get signalsDeviceTitle => 'Device';
+
+  @override
+  String get signalsLocationTitle => 'Location';
+
+  @override
+  String get signalsLocationDesc => 'City or coordinates';
+
+  @override
+  String get signalsWeatherTitle => 'Local Weather';
+
+  @override
+  String get signalsWeatherDesc => 'Live sky & temperature';
+
+  @override
+  String get signalsClipboardTitle => 'Clipboard';
+
+  @override
+  String get signalsClipboardDesc => 'Attach copied text';
+
+  @override
+  String get signalsCityHint => 'Search street, address, or city...';
+
+  @override
+  String get signalsDetectButton => 'Locate me';
+
+  @override
+  String get signalsCoarseLocationHint =>
+      'Approximate network position — click the map or search your street for exact precision';
+
+  @override
+  String get signalsStagingEmpty =>
+      'Click to attach an image or file to your message';
+
+  @override
+  String get signalsMapClickHint =>
+      'Click anywhere on the map to place your exact pin';
+
+  @override
+  String get signalsWeatherNeedLocation =>
+      'Select a location on the map first to load live local weather.';
+
+  @override
+  String get signalsOpenMapButton => 'Choose on map';
+
+  @override
+  String get signalsClipboardEmpty => 'Your clipboard is currently empty.';
+
+  @override
+  String get signalsClipboardRefresh => 'Read clipboard';
+
+  @override
+  String get signalsSharedBadge => 'Shared with message';
+
+  @override
+  String get signalsNotSharedBadge => 'Not shared';
+
+  @override
+  String get signalsAttachmentsLabel => 'Attachments';
+
+  @override
+  String get settingsNavCustomizationsTitle => 'AI Context';
+
+  @override
+  String get settingsNavCustomizationsSub => 'Persona, rules & /commands';
+
+  @override
+  String get custSectionTitle => 'Dynamic AI Context';
+
+  @override
+  String get custSectionSubtitle =>
+      'Shape your Persona memory, behavioral Rules (@), and Slash Commands (/).';
+
+  @override
+  String custTabPersona(int count) {
+    return 'Persona ($count)';
+  }
+
+  @override
+  String custTabRules(int count) {
+    return 'Rules ($count)';
+  }
+
+  @override
+  String custTabCommands(int count) {
+    return 'Commands ($count)';
+  }
+
+  @override
+  String get custOfflineNotice =>
+      'Connect to a live Ratatosk server to manage Persona, Rules, and Commands.';
+
+  @override
+  String get custScopeGlobal => 'Global';
+
+  @override
+  String get custScopePersonal => 'Personal';
+
+  @override
+  String get custGlobalToggle => 'Global (shared with all users — Admin)';
+
+  @override
+  String get custImportMarkdown => 'Import .md';
+
+  @override
+  String get custAddButton => 'Create';
+
+  @override
+  String get custEditTooltip => 'Edit';
+
+  @override
+  String get personaIntro =>
+      'Core facets are always included in your profile. Thematic facets are recalled automatically by semantic vector search and enriched in the background.';
+
+  @override
+  String get personaAddButton => 'Add facet';
+
+  @override
+  String get personaEmpty =>
+      'No Persona facets yet. Add your core preferences or chat naturally so Ratatosk learns over time.';
+
+  @override
+  String get personaCoreBadge => 'Core (Always)';
+
+  @override
+  String get personaSemanticBadge => 'Semantic Vector';
+
+  @override
+  String get personaTitleField =>
+      'Facet title (e.g. Tech Stack, Culinary Tastes)';
+
+  @override
+  String get personaItemsField =>
+      'Bullet points (one fact or preference per line)';
+
+  @override
+  String get personaCoreToggle =>
+      'Core facet (always injected in every conversation)';
+
+  @override
+  String get rulesIntro =>
+      'Combine permanent guardrails, semantic auto-rules, @manual mentions, and file/task scoped rules.';
+
+  @override
+  String get rulesEmpty =>
+      'No rules configured yet. Create a rule or import a Markdown (.md / .mdc) file.';
+
+  @override
+  String get ruleModeAlways => 'Always';
+
+  @override
+  String get ruleModeAuto => 'Auto (Vector)';
+
+  @override
+  String get ruleModeManual => 'Manual (@mention)';
+
+  @override
+  String get ruleModeScoped => 'Scoped (Files / Tasks)';
+
+  @override
+  String get ruleNameField => 'Rule slug (e.g. concise-code, safe-images)';
+
+  @override
+  String get ruleDescField => 'Short description (optional)';
+
+  @override
+  String get ruleTriggerField => 'Trigger mode';
+
+  @override
+  String get ruleAppRulesField =>
+      'When should this auto-trigger? (semantic description)';
+
+  @override
+  String get ruleFilePatternsField =>
+      'File patterns / MIME globs (comma-separated, e.g. *.dart, image/*)';
+
+  @override
+  String get ruleTargetTasksLabel =>
+      'Target AI capabilities (optional filter or scoped trigger)';
+
+  @override
+  String get ruleContentField => 'Rule instructions (Markdown)';
+
+  @override
+  String commandsIntro(String placeholder) {
+    return 'Type /command at the start of a message. Use $placeholder in the template to inject trailing text.';
+  }
+
+  @override
+  String get commandsEmpty =>
+      'No slash commands yet. Create a /command or import a .md file.';
+
+  @override
+  String get commandNameField =>
+      'Command name without / (e.g. translate, review-pr)';
+
+  @override
+  String get commandDescField => 'Short description (shown in / autocomplete)';
+
+  @override
+  String commandContentField(String placeholder) {
+    return 'Prompt template (supports $placeholder placeholder)';
+  }
+
+  @override
+  String get composerCommandsHeader => 'Slash Commands';
+
+  @override
+  String get composerRulesHeader => 'Rules (@mention)';
+
+  @override
+  String get composerManageCustomizations => 'Manage';
+
+  @override
+  String get composerCustomizationsPill => 'Rules & /';
+
+  @override
+  String get composerCustomizationsTooltip =>
+      'Manage Persona, @rules, and /commands';
 }

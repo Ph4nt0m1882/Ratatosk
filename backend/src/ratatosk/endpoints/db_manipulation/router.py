@@ -3,9 +3,13 @@ from fastapi import APIRouter, Depends
 from ratatosk.core.security import get_current_user
 
 from .attachments.router import router as attachments_router
+from .commands.router import router as commands_router
 from .conversations.router import router as conversation_router
 from .mcp.router import router as mcp_router
+from .persona.router import router as persona_router
+from .rules.router import router as rules_router
 from .system_prompts.router import router as system_prompts_router
+from .usage.router import router as usage_router
 from .users.router import router as users_router
 
 router = APIRouter(
@@ -15,7 +19,11 @@ router = APIRouter(
 )
 
 router.include_router(attachments_router)
+router.include_router(commands_router)
 router.include_router(conversation_router)
 router.include_router(mcp_router)
+router.include_router(persona_router)
+router.include_router(rules_router)
 router.include_router(system_prompts_router)
+router.include_router(usage_router)
 router.include_router(users_router)

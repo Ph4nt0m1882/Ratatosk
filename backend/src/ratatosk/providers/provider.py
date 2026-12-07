@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from ratatosk.db import get_final_system_prompts
 from ratatosk.db.history import (
@@ -10,6 +11,16 @@ from ratatosk.db.history import (
     get_history_since_analysis,
 )
 from ratatosk.db.models import Conversation
+from ratatosk.providers.customizations_context import (
+    build_rules_context_block,
+    resolve_slash_command,
+)
+from ratatosk.providers.embeddings import embed_texts
+from ratatosk.providers.instant_context import (
+    InstantContext,
+    build_instant_context_block,
+)
+from ratatosk.providers.persona_context import build_persona_context_block
 from ratatosk.providers.schemas import StreamEvent
 
 
@@ -84,6 +95,7 @@ class BaseProvider(ABC):
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
         unlocked_tools: list[str] | None = None,
+        instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Stream structured chat events from the provider."""
 
@@ -94,13 +106,25 @@ class BaseProvider(ABC):
         """return the cost of a message in usd"""
 
     async def generate_context(
-        self, conversation_id: str | None, history_mode: HistoryMode
+        self,
+        conversation_id: str | None,
+        history_mode: HistoryMode,
+        instant_context: InstantContext | None = None,
+        user_id: str | None = None,
+        query_text: str | None = None,
+        active_tasks: list[str] | None = None,
+        raw_attachments: list[dict[str, Any]] | None = None,
     ) -> dict:
         """return the context of a conversation_id"""
         context = {}
 
         ## System prompts
         context["System prompts"] = await get_final_system_prompts()
+        context["instant_context"] = await build_instant_context_block(
+            instant_context
+        )
+
+        effective_user_id = user_id
 
         if conversation_id is not None:
             ## Message history
@@ -124,7 +148,11 @@ class BaseProvider(ABC):
                     )
 
             ## AI notes & conversation title
-            conv = await Conversation.get_by_id(conversation_id, ["title", "ai_notes"])
+            conv = await Conversation.get_by_id(
+                conversation_id, ["user_id", "title", "ai_notes"]
+            )
+            if effective_user_id is None and conv:
+                effective_user_id = conv["user_id"]
             context["conversation title"] = (
                 conv["title"] if conv else "New Conversation"
             )
@@ -134,5 +162,45 @@ class BaseProvider(ABC):
             context["history"] = []
             context["conversation title"] = "New Conversation"
             context["AI notes"] = ""
+
+        resolved_cmd = await resolve_slash_command(effective_user_id, query_text)
+        effective_query = (
+            resolved_cmd.effective_user_text if resolved_cmd else query_text
+        )
+
+        embed_cache: dict[tuple[str, ...], tuple[list[list[float]], str]] = {}
+
+        async def _shared_embed_fn(
+            texts: Sequence[str],
+        ) -> tuple[list[list[float]], str]:
+            key = tuple(texts)
+            if key not in embed_cache:
+                embed_cache[key] = await embed_texts(
+                    texts,
+                    user_id=effective_user_id,
+                    conversation_id=conversation_id,
+                )
+            return embed_cache[key]
+
+        context["persona_context"] = await build_persona_context_block(
+            effective_user_id,
+            effective_query,
+            conversation_id=conversation_id,
+            embed_fn=_shared_embed_fn,
+        )
+        context["rules_context"] = await build_rules_context_block(
+            effective_user_id,
+            query_text=query_text,
+            active_tasks=active_tasks,
+            raw_attachments=raw_attachments,
+            conversation_id=conversation_id,
+            embed_fn=_shared_embed_fn,
+        )
+        context["command_context"] = (
+            resolved_cmd.system_block if resolved_cmd else ""
+        )
+        context["effective_user_text"] = (
+            resolved_cmd.effective_user_text if resolved_cmd else None
+        )
 
         return context

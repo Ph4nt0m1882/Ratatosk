@@ -155,7 +155,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get composerHint =>
-      'Écris ton message, pose une question ou demande un dessin...';
+      'Écris ton message, @ pour une règle, / pour une commande...';
 
   @override
   String get composerAttach => 'Joindre';
@@ -439,4 +439,253 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commonRefresh => 'Rafraîchir';
+
+  @override
+  String get signalsLabel => 'Repères';
+
+  @override
+  String get signalsSubtitle =>
+      'Choisis les repères transmis automatiquement avec ton message.';
+
+  @override
+  String get signalsExpandTooltip => 'Déployer les repères';
+
+  @override
+  String get signalsCollapseTooltip => 'Replier les repères';
+
+  @override
+  String get signalsDateTimeTitle => 'Date & heure';
+
+  @override
+  String get signalsDateTimeDesc => 'Heure locale & fuseau';
+
+  @override
+  String get signalsLocaleTitle => 'Langue de l\'app';
+
+  @override
+  String get signalsLocaleDesc => 'Langue de l\'interface';
+
+  @override
+  String get signalsDeviceTitle => 'Appareil';
+
+  @override
+  String get signalsLocationTitle => 'Position';
+
+  @override
+  String get signalsLocationDesc => 'Ville ou coordonnées';
+
+  @override
+  String get signalsWeatherTitle => 'Météo locale';
+
+  @override
+  String get signalsWeatherDesc => 'Ciel & température';
+
+  @override
+  String get signalsClipboardTitle => 'Presse-papiers';
+
+  @override
+  String get signalsClipboardDesc => 'Joindre le texte copié';
+
+  @override
+  String get signalsCityHint => 'Rechercher une rue, adresse ou ville...';
+
+  @override
+  String get signalsDetectButton => 'Me localiser';
+
+  @override
+  String get signalsCoarseLocationHint =>
+      'Position réseau approximative — clique sur la carte ou cherche ta rue pour une précision exacte';
+
+  @override
+  String get signalsStagingEmpty =>
+      'Clique ici pour joindre une image ou un fichier à ton message';
+
+  @override
+  String get signalsMapClickHint =>
+      'Clique n\'importe où sur la carte pour poser ton point exact';
+
+  @override
+  String get signalsWeatherNeedLocation =>
+      'Choisis d\'abord une position sur la carte pour voir la météo locale.';
+
+  @override
+  String get signalsOpenMapButton => 'Choisir sur la carte';
+
+  @override
+  String get signalsClipboardEmpty =>
+      'Ton presse-papiers est vide pour le moment.';
+
+  @override
+  String get signalsClipboardRefresh => 'Lire le presse-papiers';
+
+  @override
+  String get signalsSharedBadge => 'Transmis avec le message';
+
+  @override
+  String get signalsNotSharedBadge => 'Non transmis';
+
+  @override
+  String get signalsAttachmentsLabel => 'Pièces jointes';
+
+  @override
+  String get settingsNavCustomizationsTitle => 'Contexte IA';
+
+  @override
+  String get settingsNavCustomizationsSub => 'Persona, règles & /commandes';
+
+  @override
+  String get custSectionTitle => 'Contexte Dynamique IA';
+
+  @override
+  String get custSectionSubtitle =>
+      'Configure ta mémoire Persona, tes Règles (@) et tes Commandes rapides (/).';
+
+  @override
+  String custTabPersona(int count) {
+    return 'Persona ($count)';
+  }
+
+  @override
+  String custTabRules(int count) {
+    return 'Règles ($count)';
+  }
+
+  @override
+  String custTabCommands(int count) {
+    return 'Commandes ($count)';
+  }
+
+  @override
+  String get custOfflineNotice =>
+      'Connecte-toi à un serveur Ratatosk pour gérer Persona, Règles et Commandes.';
+
+  @override
+  String get custScopeGlobal => 'Global';
+
+  @override
+  String get custScopePersonal => 'Personnel';
+
+  @override
+  String get custGlobalToggle =>
+      'Global (partagé à tous les utilisateurs — Admin)';
+
+  @override
+  String get custImportMarkdown => 'Importer .md';
+
+  @override
+  String get custAddButton => 'Créer';
+
+  @override
+  String get custEditTooltip => 'Modifier';
+
+  @override
+  String get personaIntro =>
+      'Les facettes Cœur sont toujours incluses. Les facettes Thématiques sont rappelées par similarité vectorielle et enrichies en arrière-plan.';
+
+  @override
+  String get personaAddButton => 'Ajouter une facette';
+
+  @override
+  String get personaEmpty =>
+      'Aucune facette Persona pour l\'instant. Ajoute tes préférences clés ou discute normalement pour que Ratatosk apprenne.';
+
+  @override
+  String get personaCoreBadge => 'Cœur (Toujours)';
+
+  @override
+  String get personaSemanticBadge => 'Vecteur Sémantique';
+
+  @override
+  String get personaTitleField =>
+      'Titre de la facette (ex: Stack Technique, Goûts culinaires)';
+
+  @override
+  String get personaItemsField =>
+      'Points clés (un fait ou une préférence par ligne)';
+
+  @override
+  String get personaCoreToggle =>
+      'Facette Cœur (toujours injectée dans chaque discussion)';
+
+  @override
+  String get rulesIntro =>
+      'Combine règles permanentes, déclenchement vectoriel auto, mentions @manuelles et règles ciblées par fichiers/tâches IA.';
+
+  @override
+  String get rulesEmpty =>
+      'Aucune règle configurée. Crée une règle ou importe un fichier Markdown (.md / .mdc).';
+
+  @override
+  String get ruleModeAlways => 'Toujours';
+
+  @override
+  String get ruleModeAuto => 'Auto (Vecteur)';
+
+  @override
+  String get ruleModeManual => 'Manuel (@mention)';
+
+  @override
+  String get ruleModeScoped => 'Ciblé (Fichiers / Tâches)';
+
+  @override
+  String get ruleNameField => 'Nom de la règle (ex: code-concis, images-sures)';
+
+  @override
+  String get ruleDescField => 'Description courte (optionnelle)';
+
+  @override
+  String get ruleTriggerField => 'Mode de déclenchement';
+
+  @override
+  String get ruleAppRulesField =>
+      'Quand déclencher automatiquement ? (description sémantique)';
+
+  @override
+  String get ruleFilePatternsField =>
+      'Motifs de fichiers / MIME (séparés par virgule, ex: *.dart, image/*)';
+
+  @override
+  String get ruleTargetTasksLabel =>
+      'Capacités IA ciblées (filtre optionnel ou déclencheur ciblé)';
+
+  @override
+  String get ruleContentField => 'Instructions de la règle (Markdown)';
+
+  @override
+  String commandsIntro(String placeholder) {
+    return 'Tape /commande au début d\'un message. Utilise $placeholder dans le modèle pour insérer la suite du texte.';
+  }
+
+  @override
+  String get commandsEmpty =>
+      'Aucune commande slash. Crée une /commande ou importe un fichier .md.';
+
+  @override
+  String get commandNameField =>
+      'Nom de la commande sans / (ex: traduire, review-pr)';
+
+  @override
+  String get commandDescField =>
+      'Description courte (affichée dans l\'autocomplétion /)';
+
+  @override
+  String commandContentField(String placeholder) {
+    return 'Modèle de prompt (supporte $placeholder)';
+  }
+
+  @override
+  String get composerCommandsHeader => 'Commandes Slash';
+
+  @override
+  String get composerRulesHeader => 'Règles (@mention)';
+
+  @override
+  String get composerManageCustomizations => 'Gérer';
+
+  @override
+  String get composerCustomizationsPill => 'Règles & /';
+
+  @override
+  String get composerCustomizationsTooltip =>
+      'Gérer Persona, @règles et /commandes';
 }

@@ -96,6 +96,27 @@ class ChatTopBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (activeConv.totalCost > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: spec.accentColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${activeConv.totalCost.toStringAsFixed(4)} ${activeConv.currency}',
+                          style: TextStyle(
+                            color: spec.accentColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -175,12 +196,15 @@ class ChatTopBar extends StatelessWidget {
             const SizedBox(width: 8),
             _FloatingTopPill(
               tooltip: l10n.topBarSettingsTooltip,
-              onTap: () => AppearanceModal.show(
-                context,
-                themeController,
-                session: viewModel.session,
-                initialSection: SettingsSection.general,
-              ),
+              onTap: () async {
+                await AppearanceModal.show(
+                  context,
+                  themeController,
+                  session: viewModel.session,
+                  initialSection: SettingsSection.general,
+                );
+                await viewModel.refreshCustomizations();
+              },
               child: Icon(
                 Icons.tune_rounded,
                 size: 18,

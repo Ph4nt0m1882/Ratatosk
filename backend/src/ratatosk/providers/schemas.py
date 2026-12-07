@@ -59,6 +59,11 @@ class AttachmentEvent(BaseModel):
     is_generated: bool = False
     external_uri: str | None = None
     insert_offset: int | None = None
+    cost: float | None = None
+    currency: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model: str | None = None
 
 
 class ImageProgressEvent(BaseModel):

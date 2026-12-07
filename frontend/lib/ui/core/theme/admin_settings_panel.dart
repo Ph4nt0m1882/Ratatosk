@@ -52,6 +52,9 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   bool _expireOnArchive = false;
   final TextEditingController _retentionArchiveCtrl =
       TextEditingController(text: '30');
+  List<Map<String, dynamic>> _inspectorAvailableModels = const [];
+  List<String> _inspectorDefaultModels = const [];
+  List<String> _selectedInspectorSlots = ['__auto__', '__auto__', '__auto__'];
 
   // 3. Users state
   List<Map<String, dynamic>> _users = const [];
@@ -104,6 +107,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         _api.getSupportedCurrencies(session),
         _api.listUsers(session),
         _api.listMcpServers(session, allUsers: true),
+        _api.getInspectorModelOptions(session),
       ]);
       if (!mounted) return;
 
@@ -116,10 +120,19 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       final currencies = results[2] as List<String>;
       final users = results[3] as List<Map<String, dynamic>>;
       final mcpList = results[4] as List<Map<String, dynamic>>;
+      final inspectorOpts = results[5] as Map<String, dynamic>;
 
       setState(() {
         _systemPrompts = prompts;
         _currencies = currencies.isNotEmpty ? currencies : const ['USD', 'EUR'];
+        _inspectorAvailableModels =
+            ((inspectorOpts['available_models'] as List<dynamic>?) ?? const [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+        _inspectorDefaultModels =
+            ((inspectorOpts['default_models'] as List<dynamic>?) ?? const [])
+                .map((e) => e.toString())
+                .toList();
         _applyServerSettingsToControllers(srvSettings);
         _users = users;
         _allMcpServers = mcpList;
@@ -155,6 +168,19 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     _retentionArchiveCtrl.text =
         ((data['attachment_retention_days_on_archive'] as num?)?.toInt() ?? 30)
             .toString();
+    final configured =
+        ((data['inspector_models'] as List<dynamic>?) ?? const [])
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+    if (configured.isEmpty) {
+      _selectedInspectorSlots = ['__auto__', '__auto__', '__auto__'];
+    } else {
+      _selectedInspectorSlots = List<String>.generate(
+        3,
+        (idx) => idx < configured.length ? configured[idx] : '__auto__',
+      );
+    }
   }
 
   // ==================== SYSTEM PROMPTS ACTIONS ====================
@@ -396,6 +422,24 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
     final session = widget.session;
     if (session == null || !_isOnline) return;
     try {
+      final allAuto =
+          _selectedInspectorSlots.every((s) => s == '__auto__' || s.isEmpty);
+      final List<String> resolvedInspectorModels = [];
+      if (!allAuto) {
+        for (int i = 0; i < 3; i++) {
+          final raw = _selectedInspectorSlots[i];
+          final candidate = raw == '__auto__'
+              ? (i < _inspectorDefaultModels.length
+                  ? _inspectorDefaultModels[i]
+                  : '')
+              : raw;
+          if (candidate.isNotEmpty &&
+              !resolvedInspectorModels.contains(candidate)) {
+            resolvedInspectorModels.add(candidate);
+          }
+        }
+      }
+
       final patch = {
         'agent_name': _agentNameCtrl.text.trim().isEmpty
             ? 'Ratatosk'
@@ -405,6 +449,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
             int.tryParse(_accessExpireCtrl.text.trim()) ?? 15,
         'refresh_token_expire_days':
             int.tryParse(_refreshExpireCtrl.text.trim()) ?? 15,
+        'inspector_models': resolvedInspectorModels,
         'keep_generated_attachments': _keepGeneratedAttachments,
         'attachment_retention_days_on_delete':
             int.tryParse(_retentionDeleteCtrl.text.trim()) ?? 7,
@@ -1030,6 +1075,20 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Text(
+            'Modèles d\'inspection (Persona, Notes IA & Titre auto — 3 choix par défaut aux moins chers)',
+            style: TextStyle(
+              color: spec.textColor,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (int slotIdx = 0; slotIdx < 3; slotIdx++) ...[
+            if (slotIdx > 0) const SizedBox(height: 8),
+            _buildInspectorSlotDropdown(spec, slotIdx),
+          ],
           const SizedBox(height: 12),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -1097,6 +1156,78 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         ],
       ),
     );
+  }
+
+  Widget _buildInspectorSlotDropdown(AppThemeSpec spec, int slotIdx) {
+    final defaultId = slotIdx < _inspectorDefaultModels.length
+        ? _inspectorDefaultModels[slotIdx]
+        : 'auto';
+    final knownIds = {
+      '__auto__',
+      for (final m in _inspectorAvailableModels)
+        if ((m['id'] as String?) != null) m['id'] as String,
+    };
+    final rawSelected = slotIdx < _selectedInspectorSlots.length
+        ? _selectedInspectorSlots[slotIdx]
+        : '__auto__';
+    final effectiveVal =
+        knownIds.contains(rawSelected) ? rawSelected : '__auto__';
+
+    final items = <DropdownMenuItem<String>>[
+      DropdownMenuItem<String>(
+        value: '__auto__',
+        child: Text(
+          'Automatique — moins cher n°${slotIdx + 1} ($defaultId)',
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      for (final m in _inspectorAvailableModels)
+        if ((m['id'] as String?) != null)
+          DropdownMenuItem<String>(
+            value: m['id'] as String,
+            child: Text(
+              _formatInspectorModelOption(m),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+    ];
+
+    return DropdownButtonFormField<String>(
+      key: ValueKey('insp_${slotIdx}_${effectiveVal}_$defaultId'),
+      initialValue: effectiveVal,
+      isExpanded: true,
+      dropdownColor: spec.surfaceColor,
+      style: TextStyle(color: spec.textColor, fontSize: 12.5),
+      decoration: InputDecoration(
+        labelText: 'Choix n°${slotIdx + 1}',
+        labelStyle: TextStyle(color: spec.subtextColor, fontSize: 12),
+        isDense: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      items: items,
+      onChanged: (v) {
+        if (v == null) return;
+        setState(() {
+          _selectedInspectorSlots = List<String>.from(_selectedInspectorSlots)
+            ..[slotIdx] = v;
+        });
+      },
+    );
+  }
+
+  String _formatInspectorModelOption(Map<String, dynamic> m) {
+    final id = (m['id'] as String?) ?? '';
+    final display = (m['display_name'] as String?) ?? id;
+    final isFree = (m['is_free'] as bool?) ?? false;
+    final inP = (m['input_price_per_1m'] as num?)?.toDouble();
+    final outP = (m['output_price_per_1m'] as num?)?.toDouble();
+    if (isFree) {
+      return '$display ($id) • Gratuit (vitesse variable)';
+    }
+    if (inP != null && outP != null) {
+      return '$display ($id) • \$${inP.toStringAsFixed(2)} / \$${outP.toStringAsFixed(2)} par 1M';
+    }
+    return '$display ($id)';
   }
 
   // ==================== TAB 3: USERS ====================

@@ -3,12 +3,14 @@ import os
 import sys
 from typing import Any, Literal
 
+from ratatosk.db.history import create_new_conversation
 from ratatosk.db.models import User
 from ratatosk.db.session import async_session_maker
 from ratatosk.endpoints.db_manipulation.conversations.list import requests_conversations
 from ratatosk.endpoints.db_manipulation.conversations.models import ConversationUpdate
 from ratatosk.endpoints.db_manipulation.conversations.remove import remove_conversation
 from ratatosk.endpoints.db_manipulation.conversations.update import update_conversation
+from ratatosk.providers.inspector import inspect_conversation_by_id
 
 from .builtin import ToolContext, ToolVisibility, builtin_tool
 
@@ -113,3 +115,27 @@ async def manage_conversation(
         }
 
     return {"error": f"Unsupported action '{action}'"}
+
+
+@builtin_tool(visibility=ToolVisibility.ACTIVE, admin_only=False)
+async def inspect_conversation(
+    ctx: ToolContext | None = None,
+) -> dict[str, Any]:
+    """Inspect ONLY the currently active conversation in a single pass to update AI notes, auto-title, and the user's long-term Persona.
+
+    Call this tool when the user shares durable personal preferences, identity details, recurring constraints, or explicitly asks you to remember or forget something about them.
+    """
+    if ctx is None or not ctx.user_id:
+        return {"error": "Authentication required"}
+
+    target_conv_id = ctx.conversation_id
+    if not target_conv_id:
+        async with async_session_maker() as session:
+            target_conv_id = await create_new_conversation(ctx.user_id, session)
+        ctx.conversation_id = target_conv_id
+
+    return await inspect_conversation_by_id(
+        target_conv_id,
+        user_id=ctx.user_id,
+        extra_messages=ctx.pending_messages,
+    )

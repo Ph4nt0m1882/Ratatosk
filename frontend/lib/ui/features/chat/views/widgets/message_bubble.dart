@@ -419,7 +419,7 @@ class _ToolCallBadge extends StatelessWidget {
   }
 }
 
-class _AttachmentCard extends StatelessWidget {
+class _AttachmentCard extends StatefulWidget {
   const _AttachmentCard({
     required this.attachment,
     required this.viewModel,
@@ -427,6 +427,17 @@ class _AttachmentCard extends StatelessWidget {
 
   final AttachmentRef attachment;
   final ChatViewModel viewModel;
+
+  @override
+  State<_AttachmentCard> createState() => _AttachmentCardState();
+}
+
+class _AttachmentCardState extends State<_AttachmentCard> {
+  bool _hoverImage = false;
+  bool _hoverMenuBtn = false;
+
+  AttachmentRef get attachment => widget.attachment;
+  ChatViewModel get viewModel => widget.viewModel;
 
   Future<void> _downloadAttachment(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -460,51 +471,193 @@ class _AttachmentCard extends StatelessWidget {
     }
   }
 
+  void _openImagePopup(BuildContext context, String imageUrl) {
+    final spec = context.appTheme;
+    final metaParts = <String>[];
+    if (attachment.model != null && attachment.model!.isNotEmpty) {
+      metaParts.add(attachment.model!);
+    }
+    if (attachment.inputTokens != null || attachment.outputTokens != null) {
+      metaParts.add(
+        'Tokens : ${attachment.inputTokens ?? 0} in / ${attachment.outputTokens ?? 0} out',
+      );
+    }
+    if (attachment.cost != null) {
+      metaParts.add(
+        'Coût : ${attachment.cost!.toStringAsFixed(5)} ${attachment.currency ?? "USD"}',
+      );
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        final screen = MediaQuery.sizeOf(dialogCtx);
+        return Dialog(
+          backgroundColor: spec.surfaceColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: spec.borderColor),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: screen.width * 0.82,
+              maxHeight: screen.height * 0.86,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          attachment.filename,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: spec.textColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Fermer',
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: spec.subtextColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: InteractiveViewer(
+                        minScale: 0.8,
+                        maxScale: 4.0,
+                        child: Image.network(
+                          imageUrl,
+                          headers: {
+                            'Authorization':
+                                'Bearer ${viewModel.session.accessToken}',
+                          },
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          metaParts.isNotEmpty
+                              ? metaParts.join(' • ')
+                              : attachment.mimeType,
+                          style: TextStyle(
+                            color: spec.subtextColor,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: spec.accentColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: () => _downloadAttachment(context),
+                        icon: const Icon(Icons.download_rounded, size: 16),
+                        label: const Text('Télécharger'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final spec = context.appTheme;
 
     if (attachment.isImage && !viewModel.isOfflineDemo) {
       final imageUrl = viewModel.buildAttachmentUrl(attachment.id);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 280),
-          decoration: BoxDecoration(
-            border: Border.all(color: spec.borderColor),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Stack(
-            children: [
-              Image.network(
-                imageUrl,
-                headers: {
-                  'Authorization': 'Bearer ${viewModel.session.accessToken}',
-                },
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _buildFileChip(context, spec),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Material(
-                  color: spec.surfaceColor.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(8),
-                  child: InkWell(
-                    onTap: () => _downloadAttachment(context),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.download_rounded,
-                        size: 16,
-                        color: spec.accentColor,
+      final double btnOpacity = _hoverMenuBtn
+          ? 1.0
+          : (_hoverImage ? 0.45 : 0.0);
+
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hoverImage = true),
+        onExit: (_) => setState(() {
+          _hoverImage = false;
+          _hoverMenuBtn = false;
+        }),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 360, maxHeight: 280),
+            decoration: BoxDecoration(
+              border: Border.all(color: spec.borderColor),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Stack(
+              children: [
+                Image.network(
+                  imageUrl,
+                  headers: {
+                    'Authorization': 'Bearer ${viewModel.session.accessToken}',
+                  },
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _buildFileChip(context, spec),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: MouseRegion(
+                    onEnter: (_) => setState(() => _hoverMenuBtn = true),
+                    onExit: (_) => setState(() => _hoverMenuBtn = false),
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 140),
+                      opacity: btnOpacity,
+                      child: Material(
+                        color: spec.surfaceColor.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          onTap: () => _openImagePopup(context, imageUrl),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: Icon(
+                              Icons.more_vert_rounded,
+                              size: 17,
+                              color: spec.textColor,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -543,6 +696,17 @@ class _AttachmentCard extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
+            if (attachment.cost != null) ...[
+              const SizedBox(width: 6),
+              Text(
+                '• ${attachment.cost!.toStringAsFixed(5)} ${attachment.currency ?? "USD"}',
+                style: TextStyle(
+                  color: spec.subtextColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(width: 8),
             Icon(
               Icons.download_rounded,

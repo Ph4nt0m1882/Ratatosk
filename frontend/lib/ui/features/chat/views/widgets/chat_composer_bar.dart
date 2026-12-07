@@ -5,15 +5,19 @@ import 'package:flutter/services.dart';
 import '../../../../../domain/models/app_theme_spec.dart';
 import '../../../../core/l10n/locale_controller.dart';
 import '../../view_models/chat_view_model.dart';
+import 'composer_autocomplete_popup.dart';
+import 'composer_signals_lining.dart';
 import 'model_selector_modal.dart';
 
 class ChatComposerBar extends StatefulWidget {
   const ChatComposerBar({
     super.key,
     required this.viewModel,
+    this.onOpenCustomizations,
   });
 
   final ChatViewModel viewModel;
+  final VoidCallback? onOpenCustomizations;
 
   @override
   State<ChatComposerBar> createState() => _ChatComposerBarState();
@@ -22,18 +26,91 @@ class ChatComposerBar extends StatefulWidget {
 class _ChatComposerBarState extends State<ChatComposerBar> {
   final TextEditingController _promptCtrl = TextEditingController();
   late final FocusNode _focusNode = FocusNode(
-    onKeyEvent: (node, event) {
-      if (event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.enter &&
-          !HardwareKeyboard.instance.isShiftPressed) {
-        _send();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
+    onKeyEvent: _handleKeyEvent,
   );
   bool _isFocused = false;
   bool _hasText = false;
+  int _autocompleteIndex = 0;
+  String? _dismissedTokenKey;
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final active = _resolveAutocomplete();
+    if (active != null && active.$2.isNotEmpty) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        setState(() {
+          _autocompleteIndex = (_autocompleteIndex + 1) % active.$2.length;
+        });
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        setState(() {
+          _autocompleteIndex =
+              (_autocompleteIndex - 1 + active.$2.length) % active.$2.length;
+        });
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() {
+          _dismissedTokenKey =
+              '${active.$1.kind.name}:${active.$1.replaceStart}:${active.$1.query}';
+        });
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.tab ||
+          (event.logicalKey == LogicalKeyboardKey.enter &&
+              !HardwareKeyboard.instance.isShiftPressed)) {
+        final safeIdx = _autocompleteIndex.clamp(0, active.$2.length - 1);
+        _applyAutocompleteItem(active.$1, active.$2[safeIdx]);
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.enter &&
+        !HardwareKeyboard.instance.isShiftPressed) {
+      _send();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  (ActiveAutocompleteToken, List<ComposerAutocompleteItem>)?
+      _resolveAutocomplete() {
+    final token = detectAutocompleteToken(
+      _promptCtrl.text,
+      _promptCtrl.selection,
+    );
+    if (token == null) return null;
+    final key = '${token.kind.name}:${token.replaceStart}:${token.query}';
+    if (_dismissedTokenKey == key) return null;
+
+    final items = buildAutocompleteSuggestions(
+      token: token,
+      commands: widget.viewModel.commands,
+      rules: widget.viewModel.rules,
+    );
+    if (items.isEmpty) return null;
+    return (token, items);
+  }
+
+  void _applyAutocompleteItem(
+    ActiveAutocompleteToken token,
+    ComposerAutocompleteItem item,
+  ) {
+    final text = _promptCtrl.text;
+    final start = token.replaceStart.clamp(0, text.length);
+    final end = token.replaceEnd.clamp(start, text.length);
+    final inserted = '${item.displayToken} ';
+    final updated = text.replaceRange(start, end, inserted);
+    final nextOffset = start + inserted.length;
+
+    _promptCtrl.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: nextOffset),
+    );
+    _focusNode.requestFocus();
+  }
 
   @override
   void initState() {
@@ -44,10 +121,13 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
       }
     });
     _promptCtrl.addListener(() {
+      if (!mounted) return;
       final nonEmpty = _promptCtrl.text.trim().isNotEmpty;
-      if (nonEmpty != _hasText && mounted) {
-        setState(() => _hasText = nonEmpty);
-      }
+      setState(() {
+        _hasText = nonEmpty;
+        _autocompleteIndex = 0;
+        _dismissedTokenKey = null;
+      });
     });
   }
 
@@ -72,8 +152,9 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   void _send() {
     final text = _promptCtrl.text.trim();
     if (text.isEmpty || widget.viewModel.isStreaming) return;
+    final langCode = Localizations.localeOf(context).languageCode;
     _promptCtrl.clear();
-    widget.viewModel.sendMessage(text);
+    widget.viewModel.sendMessage(text, uiLocale: langCode);
   }
 
   @override
@@ -81,74 +162,69 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
     final spec = context.appTheme;
     final l10n = context.l10n;
     final canSend = _hasText && !widget.viewModel.isStreaming;
+    final isInConversation = widget.viewModel.messages.isNotEmpty ||
+        widget.viewModel.activeConversationId != null;
+    final showLining = isInConversation ||
+        _hasText ||
+        widget.viewModel.pendingAttachments.isNotEmpty;
+    final activeAutocomplete = _isFocused ? _resolveAutocomplete() : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
-            decoration: BoxDecoration(
-              color: spec.surfaceColor.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: _isFocused
-                    ? spec.accentColor.withValues(alpha: 0.75)
-                    : spec.borderColor,
-                width: _isFocused ? 1.6 : 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: _isFocused
-                      ? spec.accentColor.withValues(alpha: 0.14)
-                      : Colors.black.withValues(alpha: 0.16),
-                  blurRadius: _isFocused ? 22 : 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Pending staged attachments
-                if (widget.viewModel.pendingAttachments.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: widget.viewModel.pendingAttachments.map((att) {
-                      return Chip(
-                        backgroundColor:
-                            spec.accentColor.withValues(alpha: 0.12),
-                        side: BorderSide(
-                          color: spec.accentColor.withValues(alpha: 0.4),
-                        ),
-                        avatar: Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 15,
-                          color: spec.accentColor,
-                        ),
-                        label: Text(
-                          att.filename,
-                          style: TextStyle(
-                            color: spec.textColor,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        deleteIconColor: spec.subtextColor,
-                        onDeleted: () =>
-                            widget.viewModel.removePendingAttachment(att.id),
-                      );
-                    }).toList(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (activeAutocomplete != null)
+                ComposerAutocompletePopup(
+                  kind: activeAutocomplete.$1.kind,
+                  items: activeAutocomplete.$2,
+                  highlightedIndex: _autocompleteIndex.clamp(
+                    0,
+                    activeAutocomplete.$2.length - 1,
                   ),
-                  const SizedBox(height: 8),
-                ],
-
-                // Borderless roomy text input
-                TextField(
+                  onSelect: (item) =>
+                      _applyAutocompleteItem(activeAutocomplete.$1, item),
+                  onOpenManage: widget.onOpenCustomizations,
+                ),
+              ComposerSignalsLining(
+            viewModel: widget.viewModel,
+            showLining: showLining,
+            isFocused: _isFocused,
+            onPickAttachment: widget.viewModel.isStreaming ? null : _pickFile,
+            innerComposer: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.fromLTRB(16, 12, 14, 10),
+              decoration: BoxDecoration(
+                color: spec.surfaceColor.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(showLining ? 23 : 24),
+                border: Border.all(
+                  color: _isFocused
+                      ? spec.accentColor.withValues(alpha: 0.75)
+                      : spec.borderColor,
+                  width: _isFocused ? 1.6 : 1.0,
+                ),
+                boxShadow: showLining
+                    ? const []
+                    : [
+                        BoxShadow(
+                          color: _isFocused
+                              ? spec.accentColor.withValues(alpha: 0.14)
+                              : Colors.black.withValues(alpha: 0.16),
+                          blurRadius: _isFocused ? 22 : 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Borderless roomy text input
+                  TextField(
                   controller: _promptCtrl,
                   focusNode: _focusNode,
                   minLines: 1,
@@ -204,6 +280,17 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
 
                           // 3. Memory mode friendly selector
                           _MemoryModeMenuPill(viewModel: widget.viewModel),
+
+                          // 4. Quick Persona / @Rules / /Commands manager pill
+                          if (widget.onOpenCustomizations != null)
+                            _ComposerActionPill(
+                              icon: Icons.auto_fix_high_rounded,
+                              label: l10n.composerCustomizationsPill,
+                              tooltip: l10n.composerCustomizationsTooltip,
+                              isActive: widget.viewModel.rules.isNotEmpty ||
+                                  widget.viewModel.commands.isNotEmpty,
+                              onTap: widget.onOpenCustomizations,
+                            ),
                         ],
                       ),
                     ),
@@ -259,6 +346,9 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                 ),
               ],
             ),
+          ),
+        ),
+            ],
           ),
         ),
       ),

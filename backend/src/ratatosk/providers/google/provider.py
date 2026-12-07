@@ -1,9 +1,9 @@
 import asyncio
 import base64
-from datetime import datetime, timezone
 import json
 import time
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -16,7 +16,9 @@ from ratatosk.core.dynamic_settings import dynamic_settings
 from ratatosk.db import save_message
 from ratatosk.db.models import Attachment
 from ratatosk.db.session import async_session_maker
+from ratatosk.db.usage import link_usage_logs_to_message, record_usage_log
 from ratatosk.file_manager import FileStorageManager
+from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
@@ -88,7 +90,7 @@ def _parse_iso_timestamp(value: str | None) -> float:
             normalized = normalized[:-1] + "+00:00"
         dt = datetime.fromisoformat(normalized)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         return dt.timestamp()
     except Exception:
         return 0.0
@@ -190,7 +192,7 @@ def get_google_models_registry(force_update: bool = False) -> dict:
         if not_modified or (latest_sha and latest_sha == known_sha):
             _registry_last_checked_ts = now_mono
             meta["etag"] = new_etag
-            meta["checked_at"] = datetime.now(timezone.utc).isoformat()
+            meta["checked_at"] = datetime.now(UTC).isoformat()
             _save_registry_meta(meta_file, meta)
             return local_data
 
@@ -201,7 +203,7 @@ def get_google_models_registry(force_update: bool = False) -> dict:
                 meta["commit_sha"] = latest_sha
                 meta["commit_date"] = remote_commit_date
                 meta["etag"] = new_etag
-                meta["checked_at"] = datetime.now(timezone.utc).isoformat()
+                meta["checked_at"] = datetime.now(UTC).isoformat()
                 _save_registry_meta(meta_file, meta)
             return local_data
 
@@ -233,7 +235,7 @@ def get_google_models_registry(force_update: bool = False) -> dict:
             meta["commit_sha"] = latest_sha
             meta["commit_date"] = remote_commit_date
             meta["etag"] = new_etag
-        meta["checked_at"] = datetime.now(timezone.utc).isoformat()
+        meta["checked_at"] = datetime.now(UTC).isoformat()
         _save_registry_meta(meta_file, meta)
 
         return data
@@ -421,6 +423,30 @@ class GoogleProvider(BaseProvider):
             messages
         )
 
+        persona_block = context.get("persona_context") or ""
+        if persona_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{persona_block}"
+                if final_system_prompt
+                else persona_block
+            )
+
+        rules_block = context.get("rules_context") or ""
+        if rules_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{rules_block}"
+                if final_system_prompt
+                else rules_block
+            )
+
+        command_block = context.get("command_context") or ""
+        if command_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{command_block}"
+                if final_system_prompt
+                else command_block
+            )
+
         title = context.get("conversation title", "New Conversation")
         ai_notes = context.get("AI notes", "")
         if ai_notes or (title and title != "New Conversation"):
@@ -434,6 +460,14 @@ class GoogleProvider(BaseProvider):
                 f"{final_system_prompt}\n\n{conv_block}"
                 if final_system_prompt
                 else conv_block
+            )
+
+        instant_block = context.get("instant_context") or ""
+        if instant_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{instant_block}"
+                if final_system_prompt
+                else instant_block
             )
 
         return contents, final_system_prompt or None
@@ -450,6 +484,7 @@ class GoogleProvider(BaseProvider):
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
         unlocked_tools: list[str] | None = None,
+        instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
         if not self.is_available():
             yield ErrorEvent(message="Google API key is not set.")
@@ -460,12 +495,58 @@ class GoogleProvider(BaseProvider):
         web_sources: list[dict[str, str]] = []
         seen_web_urls: set[str] = set()
         assistant_attachments: list[dict[str, str]] = []
+        delegated_log_ids: list[str] = []
+        tool_ctx: ToolContext | None = None
+
+        latest_user_query = ""
+        latest_user_atts: list[dict[str, Any]] = []
+        latest_user_idx: int | None = None
+        for idx in range(len(messages) - 1, -1, -1):
+            m = messages[idx]
+            if isinstance(m, dict) and m.get("role", "user") == "user":
+                latest_user_query = str(m.get("content") or "")
+                latest_user_atts = list(m.get("attachments") or [])
+                latest_user_idx = idx
+                if latest_user_query or latest_user_atts:
+                    break
 
         try:
-            context = await self.generate_context(conversation_id, history_mode)
+            models_catalog = await self.list_models()
+            model_entry = (
+                models_catalog.get(model, {})
+                if isinstance(models_catalog, dict)
+                else {}
+            )
+            active_tasks = list(
+                model_entry.get("tasks") or ["text-generation"]
+            )
+
+            context = await self.generate_context(
+                conversation_id,
+                history_mode,
+                instant_context=instant_context,
+                user_id=user_id,
+                query_text=latest_user_query,
+                active_tasks=active_tasks,
+                raw_attachments=latest_user_atts,
+            )
+            effective_cmd_text = context.get("effective_user_text")
             enriched_messages: list[dict[str, Any]] = []
-            for msg in messages:
+            for idx, msg in enumerate(messages):
                 msg_copy = dict(msg)
+                if (
+                    idx == latest_user_idx
+                    and isinstance(effective_cmd_text, str)
+                    and effective_cmd_text
+                ):
+                    msg_copy["content"] = effective_cmd_text
+                    if "parts" in msg_copy and isinstance(msg_copy["parts"], list):
+                        msg_copy["parts"] = [
+                            {"text": effective_cmd_text}
+                            if isinstance(p, dict) and "text" in p
+                            else p
+                            for p in msg_copy["parts"]
+                        ]
                 att_parts, msg_att_sources = await _build_google_attachment_parts(
                     msg_copy.get("attachments")
                 )
@@ -498,12 +579,6 @@ class GoogleProvider(BaseProvider):
             tools_cfg: list[dict[str, Any]] = []
             mcp_bindings: dict[str, MCPToolBinding] = {}
             image_candidates: list[DelegationModelCandidate] = []
-            models_catalog = await self.list_models()
-            model_entry = (
-                models_catalog.get(model, {})
-                if isinstance(models_catalog, dict)
-                else {}
-            )
             is_gemma = (
                 model.lower().startswith("gemma")
                 or model_entry.get("family") == "gemma"
@@ -557,6 +632,7 @@ class GoogleProvider(BaseProvider):
                 user_id=user_id,
                 conversation_id=conversation_id,
                 is_admin=is_admin,
+                pending_messages=list(messages),
             )
 
             for _round in range(MAX_TOOL_ROUNDS):
@@ -700,6 +776,9 @@ class GoogleProvider(BaseProvider):
                                 yield item
                             else:
                                 exec_res = item
+                        del_log_id = exec_res.output.get("usage_log_id")
+                        if isinstance(del_log_id, str) and del_log_id:
+                            delegated_log_ids.append(del_log_id)
                         del_usage = exec_res.output.get("usage")
                         del_model = exec_res.output.get("delegated_model")
                         if isinstance(del_usage, dict) and isinstance(del_model, str):
@@ -750,6 +829,11 @@ class GoogleProvider(BaseProvider):
                             is_generated=att_info.is_generated,
                             external_uri=att_info.external_uri,
                             insert_offset=stream_offset,
+                            cost=att_info.cost,
+                            currency=att_info.currency,
+                            input_tokens=att_info.input_tokens,
+                            output_tokens=att_info.output_tokens,
+                            model=att_info.model,
                         )
 
                     tool_response_parts.append(
@@ -850,6 +934,8 @@ class GoogleProvider(BaseProvider):
         assistant_msg_id: str | None = None
 
         if last_chunk is not None and user_id is not None:
+            if tool_ctx is not None and tool_ctx.conversation_id:
+                conversation_id = tool_ctx.conversation_id
             user_msg = messages[-1] if messages else {}
             conversation_id, user_msg_id = await save_message(
                 user_id=user_id,
@@ -929,6 +1015,23 @@ class GoogleProvider(BaseProvider):
                 cost=output_cost,
                 attachments=assistant_attachments or None,
             )
+            await record_usage_log(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                message_id=assistant_msg_id,
+                provider=self.provider_id,
+                model=pricing_model,
+                operation_type="chat",
+                input_tokens=input_tokens,
+                output_tokens=candidates_tokens,
+                thoughts_tokens=thoughts_tokens,
+            )
+            if delegated_log_ids:
+                await link_usage_logs_to_message(
+                    delegated_log_ids,
+                    conversation_id=conversation_id,
+                    message_id=assistant_msg_id,
+                )
 
         yield DoneEvent(
             conversation_id=conversation_id,

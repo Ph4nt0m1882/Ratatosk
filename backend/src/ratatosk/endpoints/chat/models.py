@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     AutoMode,
     EcoMode,
@@ -37,6 +38,7 @@ class ChatRequest(BaseModel):
     enable_builtin_tools: bool = True
     unlocked_tools: list[str] = Field(default_factory=list)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    instant_context: InstantContext | None = None
 
     def resolve_history_mode(self) -> HistoryMode:
         match self.history_mode:

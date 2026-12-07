@@ -11,8 +11,10 @@ from sqlalchemy import select
 from ratatosk.core.idle_worker import idle_worker
 from ratatosk.db.models import Attachment
 from ratatosk.db.session import async_session_maker
+from ratatosk.db.usage import convert_usd_to_active_currency, record_usage_log
 from ratatosk.endpoints.db_manipulation.attachments.stats import ATTACHMENT_STATS_TASK
 from ratatosk.file_manager import DestPaths, FileStorageManager
+from ratatosk.providers.customizations_context import get_task_scoped_rules_prompt
 from ratatosk.providers.schemas import ImageProgressEvent
 from ratatosk.tools.builtin import (
     GeneratedAttachmentInfo,
@@ -314,6 +316,16 @@ async def stream_google_delegated_image(
         "image_config": {"aspect_ratio": aspect_ratio},
     }
 
+    task_rules_prompt = await get_task_scoped_rules_prompt(
+        ctx.user_id,
+        task=IMAGE_GENERATION_TASK,
+    )
+    effective_prompt = (
+        f"{task_rules_prompt}\n\nImage generation request:\n{prompt}"
+        if task_rules_prompt
+        else prompt
+    )
+
     collected_frames: list[tuple[bytes, str]] = []
     input_tokens = 0
     output_tokens = 0
@@ -322,7 +334,7 @@ async def stream_google_delegated_image(
     try:
         response_stream = await client.aio.models.generate_content_stream(
             model=target_model,
-            contents=prompt,
+            contents=effective_prompt,
             config=gen_config,
         )
         native_step = 0
@@ -470,6 +482,25 @@ async def stream_google_delegated_image(
     )
     filename = f"generated_{target_model.replace('/', '_')}_{att.id[:8]}.{ext}"
 
+    effective_output_tokens = output_tokens if output_tokens > 0 else 1290
+    usage_entry = await record_usage_log(
+        user_id=ctx.user_id,
+        conversation_id=ctx.conversation_id,
+        attachment_id=att.id,
+        provider="google",
+        model=target_model,
+        operation_type="image_gen",
+        input_tokens=input_tokens,
+        output_tokens=effective_output_tokens,
+        thoughts_tokens=thoughts_tokens,
+    )
+    att_cost_converted: float | None = None
+    att_currency: str | None = None
+    if usage_entry is not None:
+        att_cost_converted, att_currency = convert_usd_to_active_currency(
+            usage_entry.cost_usd
+        )
+
     yield ImageProgressEvent(
         step=total_steps,
         total_steps=total_steps,
@@ -488,6 +519,9 @@ async def stream_google_delegated_image(
             "mime_type": final_mime,
             "width": width,
             "height": height,
+            "cost": att_cost_converted,
+            "currency": att_currency,
+            "usage_log_id": usage_entry.id if usage_entry else None,
             "embed_markdown": f"![{desc[:80]}](attachment://{att.id})",
             "placement_hint": (
                 f"Insert ![caption](attachment://{att.id}) at the exact position in your "
@@ -495,7 +529,7 @@ async def stream_google_delegated_image(
             ),
             "usage": {
                 "input_tokens": input_tokens,
-                "output_tokens": output_tokens,
+                "output_tokens": effective_output_tokens,
                 "thoughts_tokens": thoughts_tokens,
             },
         },
@@ -506,6 +540,11 @@ async def stream_google_delegated_image(
                 mime_type=final_mime,
                 is_generated=True,
                 external_uri=None,
+                cost=att_cost_converted,
+                currency=att_currency,
+                input_tokens=input_tokens,
+                output_tokens=effective_output_tokens + thoughts_tokens,
+                model=target_model,
             )
         ],
     )

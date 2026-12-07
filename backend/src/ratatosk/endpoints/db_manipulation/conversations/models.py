@@ -11,6 +11,8 @@ class ConversationMetadata(BaseModel):
     nb_message: int
     owner_id: str
     owner_name: str
+    total_cost: float = 0.0
+    currency: str = "USD"
 
 
 class ConversationManager(BaseModel):
@@ -21,6 +23,9 @@ class ConversationManager(BaseModel):
     anchor_message: str | None  # id of a reference message for manage the scroll
     anchor_message_index: int | None
     nb_message: int
+    total_cost: float = 0.0
+    cost_breakdown: dict[str, float] = Field(default_factory=dict)
+    currency: str = "USD"
 
 
 class RefMessage(StrEnum):
@@ -45,6 +50,11 @@ class MessageAttachmentData(BaseModel):
     height: int | None = None
     is_generated: bool = False
     source: str = "upload"
+    cost: float | None = None
+    currency: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model: str | None = None
 
 
 class MessageData(BaseModel):
@@ -56,6 +66,7 @@ class MessageData(BaseModel):
     attachments: list[MessageAttachmentData] = Field(default_factory=list)
     token_count: int | None = None
     cost: float | None = None
+    usage: dict | None = None
     is_first: bool = False  # when it's the first message of the conversation
     is_last: bool = False  # when it's the last message of the conversation
     created_at: AwareDatetime

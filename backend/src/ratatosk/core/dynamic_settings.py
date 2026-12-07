@@ -17,6 +17,9 @@ class DynamicSettingsData(BaseModel):
     access_token_expire_minutes: int = Field(default=15, gt=0)
     refresh_token_expire_days: int = Field(default=15, gt=0)
 
+    # Background inspector models (up to 3 ordered model IDs; empty = auto 3 cheapest paid models)
+    inspector_models: list[str] = Field(default_factory=list, max_length=3)
+
     # Attachment retention policies
     keep_generated_attachments: bool = True
     attachment_retention_days_on_delete: int = Field(default=7, ge=0)
@@ -28,12 +31,27 @@ class DynamicSettingsData(BaseModel):
     def _normalize_currency(cls, v: str) -> str:
         return v.strip().upper()
 
+    @field_validator("inspector_models")
+    @classmethod
+    def _normalize_inspector_models(cls, v: list[str]) -> list[str]:
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for item in v or []:
+            m = str(item or "").strip()
+            if m and m not in seen:
+                seen.add(m)
+                cleaned.append(m)
+            if len(cleaned) >= 3:
+                break
+        return cleaned
+
 
 class DynamicSettingsUpdate(BaseModel):
     agent_name: str | None = Field(default=None, min_length=1, max_length=100)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     access_token_expire_minutes: int | None = Field(default=None, gt=0)
     refresh_token_expire_days: int | None = Field(default=None, gt=0)
+    inspector_models: list[str] | None = None
     keep_generated_attachments: bool | None = None
     attachment_retention_days_on_delete: int | None = Field(default=None, ge=0)
     expire_attachments_on_archive: bool | None = None
@@ -43,6 +61,22 @@ class DynamicSettingsUpdate(BaseModel):
     @classmethod
     def _normalize_currency(cls, v: str | None) -> str | None:
         return v.strip().upper() if v is not None else None
+
+    @field_validator("inspector_models")
+    @classmethod
+    def _normalize_inspector_models(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for item in v:
+            m = str(item or "").strip()
+            if m and m not in seen:
+                seen.add(m)
+                cleaned.append(m)
+            if len(cleaned) >= 3:
+                break
+        return cleaned
 
 
 class DynamicSettingsManager:
@@ -107,6 +141,10 @@ class DynamicSettingsManager:
     @property
     def refresh_token_expire_days(self) -> int:
         return self._data.refresh_token_expire_days
+
+    @property
+    def inspector_models(self) -> list[str]:
+        return list(self._data.inspector_models)
 
     @property
     def keep_generated_attachments(self) -> bool:

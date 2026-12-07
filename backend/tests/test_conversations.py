@@ -325,6 +325,9 @@ class TestConversationsSuite(unittest.IsolatedAsyncioTestCase):
                 "anchor_message": None,
                 "anchor_message_index": None,
                 "nb_message": 0,
+                "total_cost": 0.0,
+                "cost_breakdown": {},
+                "currency": dynamic_settings.currency,
             },
         )
 

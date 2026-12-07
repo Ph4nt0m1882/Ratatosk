@@ -1,8 +1,10 @@
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
+from ratatosk.core.dynamic_settings import dynamic_settings
 from ratatosk.db.models import Conversation, Message, User
 from ratatosk.db.session import async_session_maker
+from ratatosk.db.usage import get_conversation_costs_map
 
 from .models import ConversationMetadata
 
@@ -41,8 +43,18 @@ async def requests_conversations(
             stmt = stmt.where(~Conversation.archived)
 
         results = await session.execute(stmt)
+        raw_rows = results.mappings().all()
+
+    costs_map = await get_conversation_costs_map([r["id"] for r in raw_rows])
+    active_currency = dynamic_settings.currency
 
     return [
-        ConversationMetadata.model_validate(result)
-        for result in results.mappings().all()
+        ConversationMetadata.model_validate(
+            {
+                **dict(row),
+                "total_cost": costs_map.get(row["id"], 0.0),
+                "currency": active_currency,
+            }
+        )
+        for row in raw_rows
     ]

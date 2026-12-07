@@ -31,6 +31,7 @@ class ToolContext:
     user_id: str | None = None
     conversation_id: str | None = None
     is_admin: bool = False
+    pending_messages: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -40,6 +41,11 @@ class GeneratedAttachmentInfo:
     mime_type: str
     is_generated: bool = True
     external_uri: str | None = None
+    cost: float | None = None
+    currency: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model: str | None = None
 
 
 @dataclass(slots=True)

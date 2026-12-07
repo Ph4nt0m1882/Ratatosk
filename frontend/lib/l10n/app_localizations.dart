@@ -353,7 +353,7 @@ abstract class AppLocalizations {
   /// No description provided for @composerHint.
   ///
   /// In en, this message translates to:
-  /// **'Write a message, ask a question, or request a drawing...'**
+  /// **'Write a message, @ to activate a rule, / for commands...'**
   String get composerHint;
 
   /// No description provided for @composerAttach.
@@ -871,6 +871,438 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get commonRefresh;
+
+  /// No description provided for @signalsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Signals'**
+  String get signalsLabel;
+
+  /// No description provided for @signalsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which live details accompany your message.'**
+  String get signalsSubtitle;
+
+  /// No description provided for @signalsExpandTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand signals'**
+  String get signalsExpandTooltip;
+
+  /// No description provided for @signalsCollapseTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse signals'**
+  String get signalsCollapseTooltip;
+
+  /// No description provided for @signalsDateTimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Date & Time'**
+  String get signalsDateTimeTitle;
+
+  /// No description provided for @signalsDateTimeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Local clock & timezone'**
+  String get signalsDateTimeDesc;
+
+  /// No description provided for @signalsLocaleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App Language'**
+  String get signalsLocaleTitle;
+
+  /// No description provided for @signalsLocaleDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Active UI language'**
+  String get signalsLocaleDesc;
+
+  /// No description provided for @signalsDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get signalsDeviceTitle;
+
+  /// No description provided for @signalsLocationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get signalsLocationTitle;
+
+  /// No description provided for @signalsLocationDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'City or coordinates'**
+  String get signalsLocationDesc;
+
+  /// No description provided for @signalsWeatherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Weather'**
+  String get signalsWeatherTitle;
+
+  /// No description provided for @signalsWeatherDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Live sky & temperature'**
+  String get signalsWeatherDesc;
+
+  /// No description provided for @signalsClipboardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard'**
+  String get signalsClipboardTitle;
+
+  /// No description provided for @signalsClipboardDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach copied text'**
+  String get signalsClipboardDesc;
+
+  /// No description provided for @signalsCityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search street, address, or city...'**
+  String get signalsCityHint;
+
+  /// No description provided for @signalsDetectButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Locate me'**
+  String get signalsDetectButton;
+
+  /// No description provided for @signalsCoarseLocationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate network position — click the map or search your street for exact precision'**
+  String get signalsCoarseLocationHint;
+
+  /// No description provided for @signalsStagingEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to attach an image or file to your message'**
+  String get signalsStagingEmpty;
+
+  /// No description provided for @signalsMapClickHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click anywhere on the map to place your exact pin'**
+  String get signalsMapClickHint;
+
+  /// No description provided for @signalsWeatherNeedLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a location on the map first to load live local weather.'**
+  String get signalsWeatherNeedLocation;
+
+  /// No description provided for @signalsOpenMapButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose on map'**
+  String get signalsOpenMapButton;
+
+  /// No description provided for @signalsClipboardEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Your clipboard is currently empty.'**
+  String get signalsClipboardEmpty;
+
+  /// No description provided for @signalsClipboardRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Read clipboard'**
+  String get signalsClipboardRefresh;
+
+  /// No description provided for @signalsSharedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with message'**
+  String get signalsSharedBadge;
+
+  /// No description provided for @signalsNotSharedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Not shared'**
+  String get signalsNotSharedBadge;
+
+  /// No description provided for @signalsAttachmentsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get signalsAttachmentsLabel;
+
+  /// No description provided for @settingsNavCustomizationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Context'**
+  String get settingsNavCustomizationsTitle;
+
+  /// No description provided for @settingsNavCustomizationsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Persona, rules & /commands'**
+  String get settingsNavCustomizationsSub;
+
+  /// No description provided for @custSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic AI Context'**
+  String get custSectionTitle;
+
+  /// No description provided for @custSectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shape your Persona memory, behavioral Rules (@), and Slash Commands (/).'**
+  String get custSectionSubtitle;
+
+  /// No description provided for @custTabPersona.
+  ///
+  /// In en, this message translates to:
+  /// **'Persona ({count})'**
+  String custTabPersona(int count);
+
+  /// No description provided for @custTabRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules ({count})'**
+  String custTabRules(int count);
+
+  /// No description provided for @custTabCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Commands ({count})'**
+  String custTabCommands(int count);
+
+  /// No description provided for @custOfflineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a live Ratatosk server to manage Persona, Rules, and Commands.'**
+  String get custOfflineNotice;
+
+  /// No description provided for @custScopeGlobal.
+  ///
+  /// In en, this message translates to:
+  /// **'Global'**
+  String get custScopeGlobal;
+
+  /// No description provided for @custScopePersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get custScopePersonal;
+
+  /// No description provided for @custGlobalToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Global (shared with all users — Admin)'**
+  String get custGlobalToggle;
+
+  /// No description provided for @custImportMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Import .md'**
+  String get custImportMarkdown;
+
+  /// No description provided for @custAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get custAddButton;
+
+  /// No description provided for @custEditTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get custEditTooltip;
+
+  /// No description provided for @personaIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Core facets are always included in your profile. Thematic facets are recalled automatically by semantic vector search and enriched in the background.'**
+  String get personaIntro;
+
+  /// No description provided for @personaAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add facet'**
+  String get personaAddButton;
+
+  /// No description provided for @personaEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No Persona facets yet. Add your core preferences or chat naturally so Ratatosk learns over time.'**
+  String get personaEmpty;
+
+  /// No description provided for @personaCoreBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Core (Always)'**
+  String get personaCoreBadge;
+
+  /// No description provided for @personaSemanticBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Semantic Vector'**
+  String get personaSemanticBadge;
+
+  /// No description provided for @personaTitleField.
+  ///
+  /// In en, this message translates to:
+  /// **'Facet title (e.g. Tech Stack, Culinary Tastes)'**
+  String get personaTitleField;
+
+  /// No description provided for @personaItemsField.
+  ///
+  /// In en, this message translates to:
+  /// **'Bullet points (one fact or preference per line)'**
+  String get personaItemsField;
+
+  /// No description provided for @personaCoreToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Core facet (always injected in every conversation)'**
+  String get personaCoreToggle;
+
+  /// No description provided for @rulesIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Combine permanent guardrails, semantic auto-rules, @manual mentions, and file/task scoped rules.'**
+  String get rulesIntro;
+
+  /// No description provided for @rulesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No rules configured yet. Create a rule or import a Markdown (.md / .mdc) file.'**
+  String get rulesEmpty;
+
+  /// No description provided for @ruleModeAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get ruleModeAlways;
+
+  /// No description provided for @ruleModeAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (Vector)'**
+  String get ruleModeAuto;
+
+  /// No description provided for @ruleModeManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual (@mention)'**
+  String get ruleModeManual;
+
+  /// No description provided for @ruleModeScoped.
+  ///
+  /// In en, this message translates to:
+  /// **'Scoped (Files / Tasks)'**
+  String get ruleModeScoped;
+
+  /// No description provided for @ruleNameField.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule slug (e.g. concise-code, safe-images)'**
+  String get ruleNameField;
+
+  /// No description provided for @ruleDescField.
+  ///
+  /// In en, this message translates to:
+  /// **'Short description (optional)'**
+  String get ruleDescField;
+
+  /// No description provided for @ruleTriggerField.
+  ///
+  /// In en, this message translates to:
+  /// **'Trigger mode'**
+  String get ruleTriggerField;
+
+  /// No description provided for @ruleAppRulesField.
+  ///
+  /// In en, this message translates to:
+  /// **'When should this auto-trigger? (semantic description)'**
+  String get ruleAppRulesField;
+
+  /// No description provided for @ruleFilePatternsField.
+  ///
+  /// In en, this message translates to:
+  /// **'File patterns / MIME globs (comma-separated, e.g. *.dart, image/*)'**
+  String get ruleFilePatternsField;
+
+  /// No description provided for @ruleTargetTasksLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Target AI capabilities (optional filter or scoped trigger)'**
+  String get ruleTargetTasksLabel;
+
+  /// No description provided for @ruleContentField.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule instructions (Markdown)'**
+  String get ruleContentField;
+
+  /// No description provided for @commandsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Type /command at the start of a message. Use {placeholder} in the template to inject trailing text.'**
+  String commandsIntro(String placeholder);
+
+  /// No description provided for @commandsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No slash commands yet. Create a /command or import a .md file.'**
+  String get commandsEmpty;
+
+  /// No description provided for @commandNameField.
+  ///
+  /// In en, this message translates to:
+  /// **'Command name without / (e.g. translate, review-pr)'**
+  String get commandNameField;
+
+  /// No description provided for @commandDescField.
+  ///
+  /// In en, this message translates to:
+  /// **'Short description (shown in / autocomplete)'**
+  String get commandDescField;
+
+  /// No description provided for @commandContentField.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt template (supports {placeholder} placeholder)'**
+  String commandContentField(String placeholder);
+
+  /// No description provided for @composerCommandsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Slash Commands'**
+  String get composerCommandsHeader;
+
+  /// No description provided for @composerRulesHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules (@mention)'**
+  String get composerRulesHeader;
+
+  /// No description provided for @composerManageCustomizations.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get composerManageCustomizations;
+
+  /// No description provided for @composerCustomizationsPill.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules & /'**
+  String get composerCustomizationsPill;
+
+  /// No description provided for @composerCustomizationsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage Persona, @rules, and /commands'**
+  String get composerCustomizationsTooltip;
 }
 
 class _AppLocalizationsDelegate

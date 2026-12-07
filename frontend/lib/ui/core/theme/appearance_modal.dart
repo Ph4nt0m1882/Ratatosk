@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/app_theme_spec.dart';
 import '../../../domain/models/user_session.dart';
+import '../customizations/customizations_settings_panel.dart';
 import '../l10n/locale_controller.dart';
 import 'admin_settings_panel.dart';
 import 'custom_theme_dialog.dart';
@@ -11,6 +12,7 @@ import 'theme_preview_card.dart';
 
 enum SettingsSection {
   general,
+  customizations,
   themes,
   accessibility,
   admin,
@@ -106,6 +108,10 @@ class _AppearanceModalState extends State<AppearanceModal> {
                                 session: widget.session,
                                 activeThemeName:
                                     widget.themeController.activeTheme.name,
+                              ),
+                            SettingsSection.customizations =>
+                              CustomizationsSettingsPanel(
+                                session: widget.session,
                               ),
                             SettingsSection.themes => _ThemesSectionContent(
                                 themeController: widget.themeController,
@@ -221,6 +227,15 @@ class _SettingsSidebar extends StatelessWidget {
             subtitle: l10n.settingsNavGeneralSub,
             isSelected: activeSection == SettingsSection.general,
             onTap: () => onSelectSection(SettingsSection.general),
+          ),
+          const SizedBox(height: 8),
+          _SettingsNavTile(
+            icon: Icons.auto_fix_high_rounded,
+            badgeColor: const Color(0xFFEC4899),
+            label: l10n.settingsNavCustomizationsTitle,
+            subtitle: l10n.settingsNavCustomizationsSub,
+            isSelected: activeSection == SettingsSection.customizations,
+            onTap: () => onSelectSection(SettingsSection.customizations),
           ),
           const SizedBox(height: 8),
           _SettingsNavTile(

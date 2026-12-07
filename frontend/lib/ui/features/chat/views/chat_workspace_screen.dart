@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/appearance_modal.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/watermark_background.dart';
 import '../view_models/chat_view_model.dart';
@@ -102,7 +103,18 @@ class _ChatWorkspaceScreenState extends State<ChatWorkspaceScreen> {
                                   },
                                 ),
                         ),
-                        ChatComposerBar(viewModel: widget.viewModel),
+                        ChatComposerBar(
+                          viewModel: widget.viewModel,
+                          onOpenCustomizations: () async {
+                            await AppearanceModal.show(
+                              context,
+                              widget.themeController,
+                              session: widget.viewModel.session,
+                              initialSection: SettingsSection.customizations,
+                            );
+                            await widget.viewModel.refreshCustomizations();
+                          },
+                        ),
                       ],
                     ),
                   ),

@@ -141,4 +141,8 @@ async def save_message(
         await session.commit()
         await session.refresh(message)
 
+        from ratatosk.providers.inspector import enqueue_conversation_inspection
+
+        enqueue_conversation_inspection(conversation_id)
+
         return conversation_id, message.id

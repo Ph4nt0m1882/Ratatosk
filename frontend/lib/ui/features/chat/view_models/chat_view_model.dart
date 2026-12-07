@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../data/repositories/chat_repository.dart';
 import '../../../../domain/models/chat_models.dart';
+import '../../../../domain/models/customization_models.dart';
+import '../../../../domain/models/instant_context_config.dart';
 import '../../../../domain/models/user_session.dart';
 
 class ChatViewModel extends ChangeNotifier {
@@ -15,9 +20,17 @@ class ChatViewModel extends ChangeNotifier {
 
   static const String _kFavoriteModelsKey = 'ratatosk_favorite_models';
   static const String _kSelectedModelKey = 'ratatosk_selected_model';
+  static const String _kInstantContextKey = 'ratatosk_instant_signals_v1';
 
   final ChatRepository _chatRepository;
   final UserSession session;
+  Timer? _idleSyncTimer;
+
+  InstantContextConfig _instantConfig = const InstantContextConfig();
+  InstantContextConfig get instantConfig => _instantConfig;
+
+  bool _isDetectingLocation = false;
+  bool get isDetectingLocation => _isDetectingLocation;
 
   List<ModelInfoModel> _models = const [];
   List<ModelInfoModel> get models => _models;
@@ -40,6 +53,12 @@ class ChatViewModel extends ChangeNotifier {
   final List<AttachmentRef> _pendingAttachments = [];
   List<AttachmentRef> get pendingAttachments =>
       List.unmodifiable(_pendingAttachments);
+
+  List<RuleModel> _rules = const [];
+  List<RuleModel> get rules => _rules;
+
+  List<CommandModel> _commands = const [];
+  List<CommandModel> get commands => _commands;
 
   String _searchMode = 'search'; // 'no_search', 'search', 'full_search'
   String get searchMode => _searchMode;
@@ -89,7 +108,172 @@ class ChatViewModel extends ChangeNotifier {
       if (savedModel != null && savedModel.isNotEmpty) {
         _selectedModelId = savedModel;
       }
+      final rawSignals = prefs.getString(_kInstantContextKey);
+      if (rawSignals != null && rawSignals.isNotEmpty) {
+        final decoded = jsonDecode(rawSignals) as Map<String, dynamic>;
+        _instantConfig = InstantContextConfig.fromPrefsJson(decoded);
+      }
     } catch (_) {}
+  }
+
+  void updateInstantConfig(InstantContextConfig nextConfig) {
+    _instantConfig = nextConfig;
+    notifyListeners();
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setString(
+        _kInstantContextKey,
+        jsonEncode(_instantConfig.toPrefsJson()),
+      );
+    }).catchError((_) {});
+  }
+
+  void setInstantCity(String rawAddressOrCity) {
+    updateInstantConfig(
+      _instantConfig.copyWith(
+        street: '',
+        postalCode: '',
+        city: rawAddressOrCity,
+        region: '',
+        country: '',
+        clearCoordinates: true,
+      ),
+    );
+  }
+
+  bool get isCoarseNetworkLocation =>
+      (_instantConfig.accuracyMeters ?? 0.0) > 2500.0;
+
+  Future<List<LocationSuggestion>> searchAddressSuggestions(String query) =>
+      InstantContextConfig.forwardGeocodeQuery(query, limit: 4);
+
+  void selectLocationSuggestion(LocationSuggestion suggestion) {
+    updateInstantConfig(
+      _instantConfig.copyWith(
+        shareLocation: true,
+        street: suggestion.street,
+        postalCode: suggestion.postalCode,
+        city: suggestion.city,
+        region: suggestion.region,
+        country: suggestion.country,
+        latitude: suggestion.latitude,
+        longitude: suggestion.longitude,
+        accuracyMeters: 15.0,
+      ),
+    );
+  }
+
+  Future<String?> setPinFromMapTap(double lat, double lon) async {
+    // Immediately update pin coordinates for instant UI feedback
+    updateInstantConfig(
+      _instantConfig.copyWith(
+        shareLocation: true,
+        latitude: lat,
+        longitude: lon,
+        accuracyMeters: 5.0,
+      ),
+    );
+    final reversed = await InstantContextConfig.reverseGeocodeCoordinates(
+      lat,
+      lon,
+    );
+    if (reversed != null) {
+      final updated = _instantConfig.copyWith(
+        shareLocation: true,
+        street: reversed.street,
+        postalCode: reversed.postalCode,
+        city: reversed.city,
+        region: reversed.region,
+        country: reversed.country,
+        latitude: lat,
+        longitude: lon,
+        accuracyMeters: 5.0,
+      );
+      updateInstantConfig(updated);
+      return updated.displayLabel;
+    }
+    return _instantConfig.displayLabel;
+  }
+
+  Future<String?> detectApproximateLocation() async {
+    if (_isDetectingLocation) return null;
+    _isDetectingLocation = true;
+    notifyListeners();
+    try {
+      // 1. Try native OS GPS / Wi-Fi geolocation first
+      try {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (serviceEnabled) {
+          var permission = await Geolocator.checkPermission();
+          if (permission == LocationPermission.denied) {
+            permission = await Geolocator.requestPermission();
+          }
+          if (permission != LocationPermission.denied &&
+              permission != LocationPermission.deniedForever) {
+            final pos = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.best,
+                timeLimit: Duration(seconds: 5),
+              ),
+            );
+            final reversed =
+                await InstantContextConfig.reverseGeocodeCoordinates(
+                  pos.latitude,
+                  pos.longitude,
+                );
+            final isCoarse = pos.accuracy > 2500.0;
+            final nextCfg = _instantConfig.copyWith(
+              shareLocation: true,
+              street: isCoarse ? '' : (reversed?.street ?? ''),
+              postalCode: reversed?.postalCode ?? '',
+              city: reversed?.city ?? '',
+              region: reversed?.region ?? '',
+              country: reversed?.country ?? '',
+              latitude: pos.latitude,
+              longitude: pos.longitude,
+              accuracyMeters: pos.accuracy,
+            );
+            updateInstantConfig(nextCfg);
+            return nextCfg.displayLabel;
+          }
+        }
+      } catch (_) {
+        // Fall through to IP fallback when OS GeoClue2 / location daemon is unavailable
+      }
+
+      // 2. Fallback to approximate IP geolocation so the map centers in the user's region
+      final resp = await http
+          .get(Uri.parse('https://ipwho.is/'))
+          .timeout(const Duration(seconds: 4));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (data['success'] != false) {
+          final city = (data['city'] as String?)?.trim() ?? '';
+          final region = (data['region'] as String?)?.trim() ?? '';
+          final country = (data['country'] as String?)?.trim() ?? '';
+          final lat = (data['latitude'] as num?)?.toDouble();
+          final lon = (data['longitude'] as num?)?.toDouble();
+          final nextCfg = _instantConfig.copyWith(
+            shareLocation: true,
+            street: '',
+            postalCode: (data['postal'] as String?)?.trim() ?? '',
+            city: city,
+            region: region,
+            country: country,
+            latitude: lat,
+            longitude: lon,
+            accuracyMeters: 8000.0,
+          );
+          updateInstantConfig(nextCfg);
+          return nextCfg.displayLabel;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      _isDetectingLocation = false;
+      notifyListeners();
+    }
   }
 
   Future<void> initialize() async {
@@ -147,6 +331,32 @@ class ChatViewModel extends ChangeNotifier {
       if (!_models.any((m) => m.id == _selectedModelId)) {
         _selectedModelId = _models.first.id;
       }
+      _rules = const [
+        RuleModel(
+          id: 'demo_r_1',
+          userId: null,
+          isGlobal: true,
+          name: 'concise-code',
+          description: 'Short modular answers without filler',
+          content: 'Keep code concise and well-structured.',
+          triggerMode: 'manual',
+          filePatterns: [],
+          targetTasks: [],
+          hasEmbedding: false,
+          isActive: true,
+        ),
+      ];
+      _commands = const [
+        CommandModel(
+          id: 'demo_c_1',
+          userId: null,
+          isGlobal: true,
+          name: 'translate',
+          description: 'Translate trailing text into English',
+          content: 'Translate into English:\n{{args}}',
+          isActive: true,
+        ),
+      ];
       _isLoadingSidebar = false;
       notifyListeners();
       return;
@@ -155,11 +365,27 @@ class ChatViewModel extends ChangeNotifier {
     try {
       await _fetchAndApplyModels(refresh: false);
       _conversations = await _chatRepository.getConversations(session);
+      await refreshCustomizations(silent: true);
     } catch (e) {
       _errorBanner = e.toString().replaceFirst('Exception: ', '');
     } finally {
       _isLoadingSidebar = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> refreshCustomizations({bool silent = false}) async {
+    if (isOfflineDemo) return;
+    try {
+      final res = await Future.wait([
+        _chatRepository.getRules(session, onlyActive: true),
+        _chatRepository.getCommands(session, onlyActive: true),
+      ]);
+      _rules = res[0] as List<RuleModel>;
+      _commands = res[1] as List<CommandModel>;
+      if (!silent) notifyListeners();
+    } catch (_) {
+      // Non-fatal: keep existing cached lists
     }
   }
 
@@ -300,7 +526,7 @@ class ChatViewModel extends ChangeNotifier {
   Future<Uint8List> downloadAttachmentBytes(String attachmentId) =>
       _chatRepository.downloadAttachmentBytes(session, attachmentId);
 
-  Future<void> sendMessage(String rawPrompt) async {
+  Future<void> sendMessage(String rawPrompt, {String uiLocale = 'en'}) async {
     final prompt = rawPrompt.trim();
     if (prompt.isEmpty || _isStreaming) return;
 
@@ -335,12 +561,16 @@ class ChatViewModel extends ChangeNotifier {
     }
 
     try {
+      final instantPayload = await _instantConfig.buildBackendPayload(
+        uiLocale: uiLocale,
+      );
       final stream = _chatRepository.streamChat(
         session: session,
         model: _selectedModelId,
         conversationId: _activeConversationId,
         historyMode: _historyMode,
         searchMode: _searchMode,
+        instantContext: instantPayload,
         messages: [
           {
             'role': 'user',
@@ -356,6 +586,7 @@ class ChatViewModel extends ChangeNotifier {
         _applyStreamFrame(assistantPlaceholderId, frame.event, frame.data);
       }
       _conversations = await _chatRepository.getConversations(session);
+      _scheduleIdleConversationSync();
     } catch (e) {
       _updateAssistantMessage(
         assistantPlaceholderId,
@@ -543,5 +774,23 @@ class ChatViewModel extends ChangeNotifier {
     });
     _isStreaming = false;
     notifyListeners();
+  }
+
+  void _scheduleIdleConversationSync() {
+    _idleSyncTimer?.cancel();
+    if (isOfflineDemo) return;
+    _idleSyncTimer = Timer(const Duration(seconds: 22), () async {
+      if (_isStreaming || isOfflineDemo) return;
+      try {
+        _conversations = await _chatRepository.getConversations(session);
+        notifyListeners();
+      } catch (_) {}
+    });
+  }
+
+  @override
+  void dispose() {
+    _idleSyncTimer?.cancel();
+    super.dispose();
   }
 }

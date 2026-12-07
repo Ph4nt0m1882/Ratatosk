@@ -74,12 +74,16 @@ class ConversationSummary {
     required this.title,
     required this.archived,
     this.updatedAt,
+    this.totalCost = 0.0,
+    this.currency = 'USD',
   });
 
   final String id;
   final String title;
   final bool archived;
   final DateTime? updatedAt;
+  final double totalCost;
+  final String currency;
 
   factory ConversationSummary.fromJson(Map<String, dynamic> json) {
     return ConversationSummary(
@@ -88,7 +92,11 @@ class ConversationSummary {
       archived: (json['archived'] as bool?) ?? false,
       updatedAt: json['updated_at'] != null
           ? DateTime.tryParse(json['updated_at'] as String)
-          : null,
+          : (json['last_message'] != null
+              ? DateTime.tryParse(json['last_message'] as String)
+              : null),
+      totalCost: ((json['total_cost'] as num?) ?? 0.0).toDouble(),
+      currency: (json['currency'] as String?) ?? 'USD',
     );
   }
 }
@@ -124,6 +132,11 @@ class AttachmentRef {
     this.isGenerated = false,
     this.externalUri,
     this.insertOffset,
+    this.cost,
+    this.currency,
+    this.inputTokens,
+    this.outputTokens,
+    this.model,
   });
 
   final String id;
@@ -132,6 +145,11 @@ class AttachmentRef {
   final bool isGenerated;
   final String? externalUri;
   final int? insertOffset;
+  final double? cost;
+  final String? currency;
+  final int? inputTokens;
+  final int? outputTokens;
+  final String? model;
 
   bool get isImage => mimeType.startsWith('image/');
 
@@ -143,6 +161,11 @@ class AttachmentRef {
       isGenerated: (json['is_generated'] as bool?) ?? false,
       externalUri: json['external_uri'] as String?,
       insertOffset: (json['insert_offset'] as num?)?.toInt(),
+      cost: (json['cost'] as num?)?.toDouble(),
+      currency: json['currency'] as String?,
+      inputTokens: (json['input_tokens'] as num?)?.toInt(),
+      outputTokens: (json['output_tokens'] as num?)?.toInt(),
+      model: json['model'] as String?,
     );
   }
 }
@@ -347,15 +370,35 @@ class ChatMessageItem {
         .map(AttachmentRef.fromJson)
         .toList();
 
+    final role = (json['role'] ?? 'assistant') as String;
+    MessageUsageInfo? loadedUsage;
+    final rawUsageMap = json['usage'];
+    if (rawUsageMap is Map<String, dynamic>) {
+      loadedUsage = MessageUsageInfo.fromJson(rawUsageMap);
+    } else if (role == 'assistant') {
+      final rawCost = (json['cost'] as num?)?.toDouble();
+      final rawTokens = (json['token_count'] as num?)?.toInt();
+      if (rawCost != null || rawTokens != null) {
+        loadedUsage = MessageUsageInfo(
+          inputTokens: 0,
+          outputTokens: rawTokens ?? 0,
+          thoughtsTokens: 0,
+          cost: rawCost ?? 0.0,
+          currency: (json['currency'] as String?) ?? 'USD',
+        );
+      }
+    }
+
     return ChatMessageItem(
       id: (json['id'] ?? '') as String,
-      role: (json['role'] ?? 'assistant') as String,
+      role: role,
       content: (json['content'] ?? '') as String,
       model: json['model'] as String?,
       thinking: thinkingBuf.toString(),
       toolCalls: calls,
       attachments: atts,
       sources: parsedSources,
+      usage: loadedUsage,
     );
   }
 }

@@ -313,12 +313,15 @@ class ChatSidebar extends StatelessWidget {
                 IconButton(
                   tooltip: l10n.sidebarOpenSettings,
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => AppearanceModal.show(
-                    context,
-                    themeController,
-                    session: viewModel.session,
-                    initialSection: SettingsSection.general,
-                  ),
+                  onPressed: () async {
+                    await AppearanceModal.show(
+                      context,
+                      themeController,
+                      session: viewModel.session,
+                      initialSection: SettingsSection.general,
+                    );
+                    await viewModel.refreshCustomizations();
+                  },
                   icon: Icon(
                     Icons.tune_rounded,
                     size: 19,

@@ -62,6 +62,7 @@ async def chat(
             temperature=request.temperature,
             enable_builtin_tools=request.enable_builtin_tools,
             unlocked_tools=request.unlocked_tools,
+            instant_context=request.instant_context,
         ):
             yield {"event": event.type, "data": event.model_dump_json()}
 

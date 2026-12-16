@@ -7,6 +7,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy import exists, select
 
 from ratatosk.core.idle_worker import idle_worker
+from ratatosk.core.policies import resolve_user_policy
 from ratatosk.db.models import Attachment, MessageAttachment, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.file_manager import DestPaths, FileStorageManager
@@ -18,6 +19,14 @@ DRAFT_TTL = timedelta(days=1)
 
 
 async def upload_attachment(file: UploadFile, user: User) -> AttachmentUploadResponse:
+    policy = await resolve_user_policy(user)
+    if not policy.get("capabilities.upload_attachments"):
+        await file.close()
+        raise HTTPException(
+            status_code=403,
+            detail="File uploads are disabled by your access policy.",
+        )
+
     storage = FileStorageManager()
 
     name = Path(file.filename or "unknown").name or "unknown"

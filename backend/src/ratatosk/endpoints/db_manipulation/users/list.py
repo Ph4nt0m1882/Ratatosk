@@ -18,6 +18,8 @@ async def requests_users(
             User.email,
             User.is_active,
             User.is_admin,
+            User.policy_id,
+            User.policy_overrides,
             User.created_at,
         ).order_by(User.username)
 

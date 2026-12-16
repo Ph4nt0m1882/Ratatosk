@@ -13,6 +13,7 @@ from sqlalchemy import select
 from ratatosk.core.config import settings
 from ratatosk.core.currency import currency_manager
 from ratatosk.core.dynamic_settings import dynamic_settings
+from ratatosk.core.policies import resolve_user_policy_by_id
 from ratatosk.db import save_message
 from ratatosk.db.models import Attachment
 from ratatosk.db.session import async_session_maker
@@ -562,6 +563,16 @@ class GoogleProvider(BaseProvider):
                 context, enriched_messages
             )
 
+            user_policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
+            allow_web_search = bool(user_policy.get("capabilities.web_search"))
+            allow_builtin = bool(user_policy.get("tools.use_builtin"))
+            allow_mcp = bool(user_policy.get("tools.use_mcp"))
+            allow_mcp_stdio = bool(user_policy.get("tools.use_mcp_stdio"))
+            allow_image_gen = bool(user_policy.get("capabilities.generate_image"))
+
+            if not allow_web_search:
+                search_mode = NoSearchMode()
+
             if isinstance(search_mode, FullSearchMode):
                 final_system_prompt = (
                     f"{final_system_prompt}\n\n{FULL_SEARCH_DIRECTIVE}"
@@ -595,20 +606,28 @@ class GoogleProvider(BaseProvider):
                     tools_cfg.append({"url_context": {}})
 
             if enable_builtin_tools and supports_fn_calling:
-                declarations = builtin_registry.get_google_declarations(
-                    unlocked_tools, is_admin=is_admin
-                )
-                mcp_declarations, mcp_bindings = await discover_mcp_tools(user_id)
-                declarations.extend(mcp_declarations)
-                image_candidates = resolve_delegation_models(
-                    task=IMAGE_GENERATION_TASK,
-                    active_model=model,
-                    active_provider_id=self.provider_id,
-                    provider_catalogs={self.provider_id: models_catalog},
-                )
-                image_decl = build_generate_image_declaration(image_candidates)
-                if image_decl is not None:
-                    declarations.append(image_decl)
+                declarations: list[dict[str, Any]] = []
+                if allow_builtin:
+                    declarations.extend(
+                        builtin_registry.get_google_declarations(
+                            unlocked_tools, is_admin=is_admin
+                        )
+                    )
+                if allow_mcp:
+                    mcp_declarations, mcp_bindings = await discover_mcp_tools(
+                        user_id, allow_stdio=allow_mcp_stdio
+                    )
+                    declarations.extend(mcp_declarations)
+                if allow_image_gen:
+                    image_candidates = resolve_delegation_models(
+                        task=IMAGE_GENERATION_TASK,
+                        active_model=model,
+                        active_provider_id=self.provider_id,
+                        provider_catalogs={self.provider_id: models_catalog},
+                    )
+                    image_decl = build_generate_image_declaration(image_candidates)
+                    if image_decl is not None:
+                        declarations.append(image_decl)
                 if declarations:
                     tools_cfg.append({"function_declarations": declarations})
                     has_fn_declarations = True
@@ -711,10 +730,14 @@ class GoogleProvider(BaseProvider):
                                     id=call_id, name=call_name, args=call_args
                                 )
                                 if enable_builtin_tools and (
-                                    builtin_registry.get(call_name) is not None
-                                    or call_name in mcp_bindings
+                                    (
+                                        allow_builtin
+                                        and builtin_registry.get(call_name) is not None
+                                    )
+                                    or (allow_mcp and call_name in mcp_bindings)
                                     or (
-                                        call_name == GENERATE_IMAGE_TOOL_NAME
+                                        allow_image_gen
+                                        and call_name == GENERATE_IMAGE_TOOL_NAME
                                         and bool(image_candidates)
                                     )
                                 ):

@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from ratatosk.core.config import settings
@@ -19,6 +20,27 @@ if settings.resolved_database_url.startswith("sqlite"):
 async_session_maker = async_sessionmaker(
     engine, class_=AsyncSession, expire_on_commit=False
 )
+
+
+def sync_schema_columns(sync_conn: Connection) -> None:
+    """Safely backfill newly introduced nullable columns on existing tables (zero-Alembic)."""
+    insp = inspect(sync_conn)
+    if "users" not in insp.get_table_names():
+        return
+    existing_cols = {col["name"] for col in insp.get_columns("users")}
+    dialect = sync_conn.dialect.name
+    json_sql_type = "JSONB" if dialect == "postgresql" else "JSON"
+    if "policy_id" not in existing_cols:
+        sync_conn.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN policy_id VARCHAR(36) "
+                "REFERENCES access_policies(id) ON DELETE SET NULL"
+            )
+        )
+    if "policy_overrides" not in existing_cols:
+        sync_conn.execute(
+            text(f"ALTER TABLE users ADD COLUMN policy_overrides {json_sql_type}")
+        )
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:

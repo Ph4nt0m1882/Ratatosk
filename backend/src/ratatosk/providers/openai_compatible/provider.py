@@ -15,6 +15,7 @@ from ratatosk.core.dynamic_settings import (
     OpenAICompatibleProviderConfig,
     dynamic_settings,
 )
+from ratatosk.core.policies import EffectiveAccessPolicy, resolve_user_policy_by_id
 from ratatosk.db.history import save_message
 from ratatosk.db.models import Attachment
 from ratatosk.db.session import async_session_maker
@@ -691,6 +692,7 @@ class OpenAICompatibleProvider(BaseProvider):
         is_admin: bool,
         enable_builtin_tools: bool,
         unlocked_tools: list[str] | None,
+        policy: EffectiveAccessPolicy | None = None,
     ) -> tuple[
         list[dict[str, Any]],
         dict[str, MCPToolBinding],
@@ -699,34 +701,50 @@ class OpenAICompatibleProvider(BaseProvider):
         if not enable_builtin_tools or not self.config.supports_tools:
             return [], {}, []
 
-        openai_tools = builtin_registry.get_openai_tools(
-            unlocked_tools, is_admin=is_admin
+        allow_builtin = bool(policy.get("tools.use_builtin")) if policy else True
+        allow_mcp = bool(policy.get("tools.use_mcp")) if policy else True
+        allow_mcp_stdio = bool(policy.get("tools.use_mcp_stdio")) if policy else True
+        allow_image_gen = (
+            bool(policy.get("capabilities.generate_image")) if policy else True
         )
-        mcp_decls, mcp_bindings = await discover_mcp_tools(user_id)
-        for decl in mcp_decls:
-            openai_tools.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": decl["name"],
-                        "description": decl.get("description") or decl["name"],
-                        "parameters": decl.get("parameters_json_schema")
-                        or {"type": "object", "properties": {}},
-                    },
-                }
+
+        openai_tools: list[dict[str, Any]] = []
+        if allow_builtin:
+            openai_tools.extend(
+                builtin_registry.get_openai_tools(unlocked_tools, is_admin=is_admin)
             )
 
-        provider_catalogs = await self._collect_delegation_catalogs(active_catalog)
-        image_candidates = resolve_delegation_models(
-            task=IMAGE_GENERATION_TASK,
-            active_model=active_model,
-            active_provider_id=self.provider_id,
-            provider_catalogs=provider_catalogs,
-            allow_cross_provider=True,
-        )
-        image_tool = build_openai_generate_image_tool(image_candidates)
-        if image_tool is not None:
-            openai_tools.append(image_tool)
+        mcp_bindings: dict[str, MCPToolBinding] = {}
+        if allow_mcp:
+            mcp_decls, mcp_bindings = await discover_mcp_tools(
+                user_id, allow_stdio=allow_mcp_stdio
+            )
+            for decl in mcp_decls:
+                openai_tools.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": decl["name"],
+                            "description": decl.get("description") or decl["name"],
+                            "parameters": decl.get("parameters_json_schema")
+                            or {"type": "object", "properties": {}},
+                        },
+                    }
+                )
+
+        image_candidates: list[DelegationModelCandidate] = []
+        if allow_image_gen:
+            provider_catalogs = await self._collect_delegation_catalogs(active_catalog)
+            image_candidates = resolve_delegation_models(
+                task=IMAGE_GENERATION_TASK,
+                active_model=active_model,
+                active_provider_id=self.provider_id,
+                provider_catalogs=provider_catalogs,
+                allow_cross_provider=True,
+            )
+            image_tool = build_openai_generate_image_tool(image_candidates)
+            if image_tool is not None:
+                openai_tools.append(image_tool)
 
         return openai_tools, mcp_bindings, image_candidates
 
@@ -788,6 +806,11 @@ class OpenAICompatibleProvider(BaseProvider):
                 messages,
                 latest_user_idx=latest_user_idx,
             )
+            user_policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
+            allow_builtin = bool(user_policy.get("tools.use_builtin"))
+            allow_mcp = bool(user_policy.get("tools.use_mcp"))
+            allow_image_gen = bool(user_policy.get("capabilities.generate_image"))
+
             openai_tools, mcp_bindings, image_candidates = await self._build_tools_payload(
                 active_model=namespaced_model,
                 active_catalog=catalog,
@@ -795,6 +818,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 is_admin=is_admin,
                 enable_builtin_tools=enable_builtin_tools,
                 unlocked_tools=unlocked_tools,
+                policy=user_policy,
             )
 
             endpoint = build_openai_endpoint(self.config.base_url, "chat/completions")
@@ -1012,7 +1036,11 @@ class OpenAICompatibleProvider(BaseProvider):
                             id=call_id, name=call_name, args=parsed_args
                         )
 
-                        if call_name == GENERATE_IMAGE_TOOL_NAME and image_candidates:
+                        if (
+                            allow_image_gen
+                            and call_name == GENERATE_IMAGE_TOOL_NAME
+                            and image_candidates
+                        ):
                             exec_res = ToolExecutionResult(
                                 output={"error": "Image generation returned no result."}
                             )
@@ -1033,13 +1061,19 @@ class OpenAICompatibleProvider(BaseProvider):
                             del_cost = exec_res.output.get("cost")
                             if isinstance(del_cost, (int, float)) and del_cost > 0:
                                 delegated_cost += float(del_cost)
-                        elif call_name in mcp_bindings:
+                        elif allow_mcp and call_name in mcp_bindings:
                             exec_res = await execute_mcp_tool(
                                 mcp_bindings[call_name], parsed_args, tool_ctx
                             )
-                        else:
+                        elif allow_builtin:
                             exec_res = await builtin_registry.execute(
                                 call_name, parsed_args, tool_ctx
+                            )
+                        else:
+                            exec_res = ToolExecutionResult(
+                                output={
+                                    "error": f"Tool '{call_name}' is disabled by your access policy."
+                                }
                             )
 
                         tool_calls_saved.append(

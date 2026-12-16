@@ -12,19 +12,16 @@ Project Ratatosk {
 Table access_policies [headercolor: #7C3AED] {
   id varchar(36) [pk]
   name varchar(100) [unique, not null]
-  allowed_models jsonb
-  blocked_models jsonb
-  can_generate_image boolean [not null, default: true]
-  can_generate_video boolean [not null, default: true]
-  can_use_mcp boolean [not null, default: true]
-  max_daily_tokens integer
-  max_daily_cost numeric(10,4)
+  description text [null]
+  rules jsonb [not null, note: 'Sparse VS Code-style JSON map storing only keys diverging from global defaults']
+  created_at timestamptz [not null]
   updated_at timestamptz [not null]
 }
 
 Table users [headercolor: #2563EB] {
   id varchar(36) [pk]
-  policy_id varchar(36) [null, note: 'Optional access & quota policy']
+  policy_id varchar(36) [null, note: 'Optional reusable access & quota policy profile']
+  policy_overrides jsonb [null, note: 'Optional per-user sparse JSON overrides applied on top of policy_id']
   username varchar(255) [unique, not null]
   email varchar(255) [unique]
   hashed_password varchar(255) [null, note: 'Optional in single-user local mode']

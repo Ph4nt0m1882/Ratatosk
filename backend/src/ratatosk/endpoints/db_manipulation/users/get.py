@@ -15,6 +15,8 @@ async def get_user(filter: UserRequest) -> UserContent:
             User.email,
             User.is_active,
             User.is_admin,
+            User.policy_id,
+            User.policy_overrides,
             User.created_at,
         )
 

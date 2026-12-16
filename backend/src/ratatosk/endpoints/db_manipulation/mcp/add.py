@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ratatosk.core.policies import resolve_user_policy
 from ratatosk.db.models import MCPServer, User
 from ratatosk.db.session import async_session_maker
 
@@ -80,6 +81,21 @@ async def _upsert_normalized_mcp(
     return server
 
 
+async def _enforce_mcp_policy(user: User, transport: MCPTransport | str) -> None:
+    policy = await resolve_user_policy(user)
+    if not policy.get("tools.use_mcp"):
+        raise HTTPException(
+            status_code=403,
+            detail="MCP tools & servers are disabled by your access policy.",
+        )
+    tr_val = transport.value if isinstance(transport, MCPTransport) else str(transport)
+    if tr_val.lower().strip() == "stdio" and not policy.get("tools.use_mcp_stdio"):
+        raise HTTPException(
+            status_code=403,
+            detail="Local stdio MCP servers are disabled by your access policy.",
+        )
+
+
 async def add_mcp_server(data: MCPServerCreate, user: User) -> MCPServerData:
     if data.is_global and not user.is_admin:
         raise HTTPException(
@@ -91,6 +107,7 @@ async def add_mcp_server(data: MCPServerCreate, user: User) -> MCPServerData:
     normalized = normalize_mcp_server_entry(
         data.name, data.model_dump(exclude_none=True)
     )
+    await _enforce_mcp_policy(user, normalized.transport)
 
     async with async_session_maker() as session:
         server = await _upsert_normalized_mcp(
@@ -112,6 +129,8 @@ async def import_mcp_servers(
 
     owner_id = None if request.is_global else user.id
     parsed_configs = parse_universal_mcp_config(request.config)
+    for cfg in parsed_configs:
+        await _enforce_mcp_policy(user, cfg.transport)
 
     saved: list[MCPServer] = []
     async with async_session_maker() as session:

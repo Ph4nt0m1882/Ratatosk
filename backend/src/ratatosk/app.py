@@ -11,7 +11,7 @@ from ratatosk.core.idle_worker import IdleTrackingMiddleware, idle_worker
 from ratatosk.db.base import Base
 from ratatosk.db.models import SystemPrompt, User
 from ratatosk.db.seeds import create_admin_user, get_default_prompts
-from ratatosk.db.session import async_session_maker, engine
+from ratatosk.db.session import async_session_maker, engine, sync_schema_columns
 from ratatosk.endpoints.auth.router import router as auth_router
 from ratatosk.endpoints.chat.router import router as chat_router
 from ratatosk.endpoints.db_manipulation.router import router as db_router
@@ -23,6 +23,7 @@ from ratatosk.endpoints.settings.router import router as settings_router
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(sync_schema_columns)
 
     # Seed missing default system prompts without overwriting admin customizations
     async with async_session_maker() as session:

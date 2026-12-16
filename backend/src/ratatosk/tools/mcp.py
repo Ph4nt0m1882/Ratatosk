@@ -124,7 +124,11 @@ async def open_mcp_client(
             raise ValueError(f"Unsupported MCP transport: {server.transport!r}")
 
 
-async def get_active_mcp_servers(user_id: str | None) -> list[MCPServer]:
+async def get_active_mcp_servers(
+    user_id: str | None,
+    *,
+    allow_stdio: bool = True,
+) -> list[MCPServer]:
     """Fetch active global and user-specific MCP servers, letting user servers override global ones by slug."""
     async with async_session_maker() as session:
         if user_id:
@@ -148,7 +152,14 @@ async def get_active_mcp_servers(user_id: str | None) -> list[MCPServer]:
         if srv.user_id is not None:
             by_slug[sanitize_mcp_name(srv.name)] = srv
 
-    return list(by_slug.values())
+    servers = list(by_slug.values())
+    if not allow_stdio:
+        servers = [
+            srv
+            for srv in servers
+            if (srv.transport or "stdio").lower().strip() != "stdio"
+        ]
+    return servers
 
 
 async def _discover_single_server_tools(
@@ -186,9 +197,11 @@ async def _discover_single_server_tools(
 async def discover_mcp_tools(
     user_id: str | None,
     timeout_seconds: float = 15.0,
+    *,
+    allow_stdio: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, MCPToolBinding]]:
     """Discover tools from all active MCP servers for the user."""
-    servers = await get_active_mcp_servers(user_id)
+    servers = await get_active_mcp_servers(user_id, allow_stdio=allow_stdio)
     if not servers:
         return [], {}
 

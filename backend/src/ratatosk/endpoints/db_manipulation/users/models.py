@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
@@ -16,6 +18,8 @@ class UserBase(BaseModel):
     email: str | None = None
     is_active: bool = True
     is_admin: bool = False
+    policy_id: str | None = None
+    policy_overrides: dict[str, Any] | None = None
 
 
 class UserCreate(UserBase):
@@ -34,3 +38,5 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     is_admin: bool | None = None
     password: str | None = None
+    policy_id: str | None = None
+    policy_overrides: dict[str, Any] | None = None

@@ -4,9 +4,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sse_starlette.sse import EventSourceResponse
 
+from ratatosk.core.policies import (
+    EffectiveAccessPolicy,
+    enforce_daily_quotas,
+    resolve_user_policy,
+)
 from ratatosk.core.security import get_current_user
 from ratatosk.db.models import Conversation, User
 from ratatosk.providers import provider
+from ratatosk.providers.provider import NoSearchMode
+from ratatosk.providers.schemas import ModelInfo
 
 from .models import ChatRequest
 
@@ -17,14 +24,40 @@ router = APIRouter(
 )
 
 
+def _is_model_permitted(policy: EffectiveAccessPolicy, m: ModelInfo) -> bool:
+    if not policy.is_model_allowed(m.id, m.provider):
+        return False
+    if m.tasks and not any(policy.allows_task(t) for t in m.tasks):
+        return False
+    return True
+
+
 @router.get("/models")
-async def get_models(refresh: bool = False):
-    return await provider.list_models(force_update=refresh)
+async def get_models(
+    user: Annotated[User, Depends(get_current_user)],
+    refresh: bool = False,
+):
+    models = await provider.list_models(force_update=refresh)
+    policy = await resolve_user_policy(user)
+    if policy.admin_bypass:
+        return models
+    return [m for m in models if _is_model_permitted(policy, m)]
 
 
 @router.get("/models/providers")
-async def get_models_by_id(provider_id: str | None = None, refresh: bool = False):
+async def get_models_by_id(
+    user: Annotated[User, Depends(get_current_user)],
+    provider_id: str | None = None,
+    refresh: bool = False,
+):
     models = await provider.list_models_by_provider(force_update=refresh)
+    policy = await resolve_user_policy(user)
+
+    if not policy.admin_bypass:
+        models = {
+            pid: [m for m in m_list if _is_model_permitted(policy, m)]
+            for pid, m_list in models.items()
+        }
 
     if provider_id:
         if provider_id not in models:
@@ -46,9 +79,50 @@ async def chat(
             raise HTTPException(status_code=403, detail="Not enough permissions")
 
     try:
-        await provider._get_provider_for_model(request.model)
+        target_provider, clean_model = await provider._get_provider_for_model(
+            request.model
+        )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    policy = await resolve_user_policy(user)
+    if not policy.admin_bypass:
+        if not policy.is_model_allowed(
+            request.model, target_provider.provider_id
+        ) or not policy.is_model_allowed(clean_model, target_provider.provider_id):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Model '{request.model}' is not allowed by your access policy.",
+            )
+
+        all_models = await provider.list_models()
+        matched_info = next(
+            (
+                m
+                for m in all_models
+                if m.id in (request.model, clean_model, f"{target_provider.provider_id}/{clean_model}")
+            ),
+            None,
+        )
+        if (
+            matched_info is not None
+            and matched_info.tasks
+            and not any(policy.allows_task(t) for t in matched_info.tasks)
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Model '{request.model}' requires a capability disabled by your access policy."
+                ),
+            )
+
+        await enforce_daily_quotas(policy)
+
+    effective_search_mode = (
+        request.resolve_search_mode()
+        if policy.get("capabilities.web_search")
+        else NoSearchMode()
+    )
 
     async def _sse_generator() -> AsyncIterator[dict[str, str]]:
         async for event in provider.chat_stream(
@@ -58,7 +132,7 @@ async def chat(
             is_admin=user.is_admin,
             conversation_id=request.conversation_id,
             history_mode=request.resolve_history_mode(),
-            search_mode=request.resolve_search_mode(),
+            search_mode=effective_search_mode,
             temperature=request.temperature,
             enable_builtin_tools=request.enable_builtin_tools,
             unlocked_tools=request.unlocked_tools,

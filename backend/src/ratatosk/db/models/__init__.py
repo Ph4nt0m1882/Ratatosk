@@ -1,6 +1,7 @@
 from .attachment import Attachment, MessageAttachment
 from .conversation import Conversation, Message
 from .customizations import Command, Rule
+from .document import Document, DocumentChunk
 from .hook import Hook
 from .mcp import MCPServer
 from .persona import Persona
@@ -14,6 +15,8 @@ __all__ = [
     "Attachment",
     "Command",
     "Conversation",
+    "Document",
+    "DocumentChunk",
     "Hook",
     "MCPServer",
     "Message",

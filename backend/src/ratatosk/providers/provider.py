@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ratatosk.core.policies import resolve_user_policy_by_id
 from ratatosk.db import get_final_system_prompts
 from ratatosk.db.history import (
     get_full_history,
@@ -21,6 +22,7 @@ from ratatosk.providers.instant_context import (
     build_instant_context_block,
 )
 from ratatosk.providers.persona_context import build_persona_context_block
+from ratatosk.providers.rag import build_rag_context_block
 from ratatosk.providers.schemas import StreamEvent
 
 
@@ -111,6 +113,7 @@ class BaseProvider(ABC):
         history_mode: HistoryMode,
         instant_context: InstantContext | None = None,
         user_id: str | None = None,
+        is_admin: bool = False,
         query_text: str | None = None,
         active_tasks: list[str] | None = None,
         raw_attachments: list[dict[str, Any]] | None = None,
@@ -202,5 +205,20 @@ class BaseProvider(ABC):
         context["effective_user_text"] = (
             resolved_cmd.effective_user_text if resolved_cmd else None
         )
+
+        user_policy = await resolve_user_policy_by_id(
+            effective_user_id, is_admin=is_admin
+        )
+        if user_policy.get("capabilities.use_rag"):
+            rag_block, rag_sources = await build_rag_context_block(
+                effective_user_id,
+                effective_query,
+                conversation_id=conversation_id,
+                embed_fn=_shared_embed_fn,
+            )
+        else:
+            rag_block, rag_sources = "", []
+        context["rag_context"] = rag_block
+        context["rag_sources"] = rag_sources
 
         return context

@@ -22,6 +22,7 @@ class DestPaths(StrEnum):
     GENERATED = "generated"
     TOOLS = "tools"
     PREVIEWS = "previews"
+    DOCUMENTS = "documents"
 
 
 class FileStorageManager:

@@ -149,6 +149,10 @@ Table documents [headercolor: #D97706] {
   file_path text [not null]
   file_size bigint [not null]
   created_at timestamptz [not null]
+
+  indexes {
+    (user_id, created_at) [name: 'ix_documents_user_created']
+  }
 }
 
 Table document_chunks [headercolor: #D97706] {
@@ -158,6 +162,10 @@ Table document_chunks [headercolor: #D97706] {
   content text [not null]
   embedding vector [not null]
   metadata jsonb
+
+  indexes {
+    (document_id, chunk_index) [name: 'ix_document_chunks_doc_idx']
+  }
 }
 
 // ==================== 4. PROMPTS, TOOLS & CUSTOMIZATIONS ====================

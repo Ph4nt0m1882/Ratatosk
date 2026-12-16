@@ -451,6 +451,14 @@ class GoogleProvider(BaseProvider):
                 else command_block
             )
 
+        rag_block = context.get("rag_context") or ""
+        if rag_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{rag_block}"
+                if final_system_prompt
+                else rag_block
+            )
+
         title = context.get("conversation title", "New Conversation")
         ai_notes = context.get("AI notes", "")
         if ai_notes or (title and title != "New Conversation"):
@@ -530,6 +538,7 @@ class GoogleProvider(BaseProvider):
                 history_mode,
                 instant_context=instant_context,
                 user_id=user_id,
+                is_admin=is_admin,
                 query_text=latest_user_query,
                 active_tasks=active_tasks,
                 raw_attachments=latest_user_atts,
@@ -955,7 +964,10 @@ class GoogleProvider(BaseProvider):
                     if kept >= max_images:
                         break
 
-        source_items: list[SourceItem] = list(attachment_sources)
+        source_items: list[SourceItem] = [
+            *attachment_sources,
+            *(context.get("rag_sources") or []),
+        ]
         for src in web_sources:
             source_items.append(
                 SourceItem(

@@ -122,6 +122,22 @@ _SPECS_LIST: tuple[PolicyKeySpec, ...] = (
         label="File & media uploads",
         description="Allow uploading attachments in conversations.",
     ),
+    PolicyKeySpec(
+        key="capabilities.use_rag",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Knowledge base (RAG)",
+        description="Allow semantic retrieval from shared and personal knowledge-base documents.",
+    ),
+    PolicyKeySpec(
+        key="capabilities.upload_documents",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Upload personal RAG documents",
+        description="Allow indexing personal knowledge-base documents (separate from reading shared global docs).",
+    ),
     # ==================== TOOLS ====================
     PolicyKeySpec(
         key="tools.use_mcp",

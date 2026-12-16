@@ -355,7 +355,13 @@ def _extract_text_from_parts(raw_parts: Any, fallback_content: str) -> str:
 
 def _build_system_prompt(context: dict[str, Any]) -> str:
     sections: list[str] = []
-    for key in ("System prompts", "persona_context", "rules_context", "command_context"):
+    for key in (
+        "System prompts",
+        "persona_context",
+        "rules_context",
+        "command_context",
+        "rag_context",
+    ):
         val = (context.get(key) or "").strip()
         if val:
             sections.append(val)
@@ -799,6 +805,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 history_mode,
                 instant_context=instant_context,
                 user_id=user_id,
+                is_admin=is_admin,
                 query_text=latest_user_query,
                 active_tasks=active_tasks,
                 raw_attachments=latest_user_atts,
@@ -1171,8 +1178,12 @@ class OpenAICompatibleProvider(BaseProvider):
             yield ErrorEvent(message=str(exc))
             return
 
-        if attachment_sources:
-            yield SourcesEvent(items=attachment_sources)
+        all_sources: list[SourceItem] = [
+            *attachment_sources,
+            *(context.get("rag_sources") or []),
+        ]
+        if all_sources:
+            yield SourcesEvent(items=all_sources)
 
         resolved_namespaced_model = (
             f"{self.provider_id}/{self._strip_provider_prefix(resolved_remote_model)}"
@@ -1250,12 +1261,12 @@ class OpenAICompatibleProvider(BaseProvider):
             if full_thoughts:
                 assistant_parts.append({"type": "thinking", "text": full_thoughts})
             assistant_parts.extend(tool_calls_saved)
-            if attachment_sources:
+            if all_sources:
                 assistant_parts.append(
                     {
                         "type": "sources",
                         "items": [
-                            s.model_dump(exclude_none=True) for s in attachment_sources
+                            s.model_dump(exclude_none=True) for s in all_sources
                         ],
                     }
                 )

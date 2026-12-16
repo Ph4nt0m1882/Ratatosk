@@ -99,10 +99,13 @@ class ImageProgressEvent(BaseModel):
 
 
 class SourceItem(BaseModel):
-    kind: Literal["web", "attachment"]
+    kind: Literal["web", "attachment", "document"]
     title: str
     url: str | None = None
     attachment_id: str | None = None
+    document_id: str | None = None
+    chunk_index: int | None = None
+    score: float | None = None
     mime_type: str | None = None
     queries: list[str] = []
 

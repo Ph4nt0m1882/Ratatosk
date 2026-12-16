@@ -233,12 +233,16 @@ Table hooks [headercolor: #EA580C] {
   user_id varchar(36) [null, note: 'Applies to both MCP tools and native built-in tools']
   name varchar(100) [not null]
   tool_pattern varchar(255) [not null]
-  event varchar(50) [not null]
-  action varchar(50) [not null]
-  condition text
+  event varchar(50) [not null, note: 'pre_tool_use, post_tool_use']
+  action varchar(50) [not null, note: 'allow, block, confirm, log']
+  condition text [null, note: 'Optional safe boolean filter expression over args/result/context']
   is_active boolean [not null, default: true]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, is_active) [name: 'ix_hooks_user_active']
+  }
 }
 
 // ==================== RELATIONSHIPS ====================

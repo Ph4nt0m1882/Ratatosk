@@ -50,6 +50,7 @@ from ratatosk.tools import (
     MCPToolBinding,
     ToolContext,
     ToolExecutionResult,
+    apply_post_tool_hooks,
     build_generate_image_declaration,
     builtin_registry,
     discover_mcp_tools,
@@ -57,8 +58,10 @@ from ratatosk.tools import (
     extract_grounding_sources,
     fetch_and_store_web_image,
     find_grounding_insert_offset,
+    get_active_hooks,
     resolve_delegation_models,
     stream_google_delegated_image,
+    stream_pre_tool_hooks,
 )
 
 GITHUB_REPO = "Ph4nt0m1882/AI_registery"
@@ -647,6 +650,7 @@ class GoogleProvider(BaseProvider):
             candidates_tokens = 0
             thoughts_tokens = 0
             delegated_cost = 0.0
+            active_hooks = await get_active_hooks(user_id)
             tool_ctx = ToolContext(
                 user_id=user_id,
                 conversation_id=conversation_id,
@@ -784,45 +788,75 @@ class GoogleProvider(BaseProvider):
                     if thought_sig is not None:
                         call_part["thought_signature"] = thought_sig
                     model_call_parts.append(call_part)
-                    if call_name == GENERATE_IMAGE_TOOL_NAME and image_candidates:
-                        exec_res = ToolExecutionResult(
-                            output={"error": "Image generation returned no result."}
-                        )
-                        async for item in stream_google_delegated_image(
-                            client=self._client,
-                            candidates=image_candidates,
-                            args=call_args,
-                            ctx=tool_ctx,
-                            step_delay_seconds=0.28,
-                        ):
-                            if isinstance(item, ImageProgressEvent):
-                                yield item
-                            else:
-                                exec_res = item
-                        del_log_id = exec_res.output.get("usage_log_id")
-                        if isinstance(del_log_id, str) and del_log_id:
-                            delegated_log_ids.append(del_log_id)
-                        del_usage = exec_res.output.get("usage")
-                        del_model = exec_res.output.get("delegated_model")
-                        if isinstance(del_usage, dict) and isinstance(del_model, str):
-                            d_in = int(del_usage.get("input_tokens") or 0)
-                            d_out = int(del_usage.get("output_tokens") or 0) + int(
-                                del_usage.get("thoughts_tokens") or 0
-                            )
-                            delegated_cost += await self.calcul_price(
-                                del_model, d_in, is_input=True
-                            )
-                            delegated_cost += await self.calcul_price(
-                                del_model, d_out, is_input=False
-                            )
-                    elif call_name in mcp_bindings:
-                        exec_res = await execute_mcp_tool(
-                            mcp_bindings[call_name], call_args, tool_ctx
-                        )
+
+                    blocked_res: ToolExecutionResult | None = None
+                    async for hook_item in stream_pre_tool_hooks(
+                        active_hooks,
+                        tool_name=call_name,
+                        tool_call_id=call_id,
+                        args=call_args,
+                        user_id=user_id,
+                        conversation_id=conversation_id,
+                        is_admin=is_admin,
+                    ):
+                        if isinstance(hook_item, ToolExecutionResult):
+                            blocked_res = hook_item
+                        else:
+                            yield hook_item
+
+                    if blocked_res is not None:
+                        exec_res = blocked_res
                     else:
-                        exec_res = await builtin_registry.execute(
-                            call_name, call_args, tool_ctx
+                        if call_name == GENERATE_IMAGE_TOOL_NAME and image_candidates:
+                            exec_res = ToolExecutionResult(
+                                output={"error": "Image generation returned no result."}
+                            )
+                            async for item in stream_google_delegated_image(
+                                client=self._client,
+                                candidates=image_candidates,
+                                args=call_args,
+                                ctx=tool_ctx,
+                                step_delay_seconds=0.28,
+                            ):
+                                if isinstance(item, ImageProgressEvent):
+                                    yield item
+                                else:
+                                    exec_res = item
+                            del_log_id = exec_res.output.get("usage_log_id")
+                            if isinstance(del_log_id, str) and del_log_id:
+                                delegated_log_ids.append(del_log_id)
+                            del_usage = exec_res.output.get("usage")
+                            del_model = exec_res.output.get("delegated_model")
+                            if isinstance(del_usage, dict) and isinstance(del_model, str):
+                                d_in = int(del_usage.get("input_tokens") or 0)
+                                d_out = int(del_usage.get("output_tokens") or 0) + int(
+                                    del_usage.get("thoughts_tokens") or 0
+                                )
+                                delegated_cost += await self.calcul_price(
+                                    del_model, d_in, is_input=True
+                                )
+                                delegated_cost += await self.calcul_price(
+                                    del_model, d_out, is_input=False
+                                )
+                        elif call_name in mcp_bindings:
+                            exec_res = await execute_mcp_tool(
+                                mcp_bindings[call_name], call_args, tool_ctx
+                            )
+                        else:
+                            exec_res = await builtin_registry.execute(
+                                call_name, call_args, tool_ctx
+                            )
+
+                        exec_res, post_hook_events = apply_post_tool_hooks(
+                            active_hooks,
+                            tool_name=call_name,
+                            tool_call_id=call_id,
+                            args=call_args,
+                            exec_res=exec_res,
+                            is_admin=is_admin,
                         )
+                        for post_ev in post_hook_events:
+                            yield post_ev
                     tool_calls_saved.append(
                         {
                             "type": "tool_response",

@@ -50,12 +50,15 @@ from ratatosk.tools import (
     MCPToolBinding,
     ToolContext,
     ToolExecutionResult,
+    apply_post_tool_hooks,
     build_openai_generate_image_tool,
     builtin_registry,
     discover_mcp_tools,
     execute_mcp_tool,
+    get_active_hooks,
     resolve_delegation_models,
     stream_delegated_image,
+    stream_pre_tool_hooks,
 )
 
 logger = logging.getLogger(__name__)
@@ -841,6 +844,7 @@ class OpenAICompatibleProvider(BaseProvider):
             include_stream_options = True
             include_tools = bool(openai_tools)
 
+            active_hooks = await get_active_hooks(user_id)
             tool_ctx = ToolContext(
                 user_id=user_id,
                 conversation_id=conversation_id,
@@ -1036,45 +1040,74 @@ class OpenAICompatibleProvider(BaseProvider):
                             id=call_id, name=call_name, args=parsed_args
                         )
 
-                        if (
-                            allow_image_gen
-                            and call_name == GENERATE_IMAGE_TOOL_NAME
-                            and image_candidates
+                        blocked_res: ToolExecutionResult | None = None
+                        async for hook_item in stream_pre_tool_hooks(
+                            active_hooks,
+                            tool_name=call_name,
+                            tool_call_id=call_id,
+                            args=parsed_args,
+                            user_id=user_id,
+                            conversation_id=conversation_id,
+                            is_admin=is_admin,
                         ):
-                            exec_res = ToolExecutionResult(
-                                output={"error": "Image generation returned no result."}
-                            )
-                            async for item in stream_delegated_image(
-                                candidates=image_candidates,
-                                args=parsed_args,
-                                ctx=tool_ctx,
-                                google_client=self._google_client,
-                                step_delay_seconds=0.28,
-                            ):
-                                if isinstance(item, ImageProgressEvent):
-                                    yield item
-                                else:
-                                    exec_res = item
-                            del_log_id = exec_res.output.get("usage_log_id")
-                            if isinstance(del_log_id, str) and del_log_id:
-                                delegated_log_ids.append(del_log_id)
-                            del_cost = exec_res.output.get("cost")
-                            if isinstance(del_cost, (int, float)) and del_cost > 0:
-                                delegated_cost += float(del_cost)
-                        elif allow_mcp and call_name in mcp_bindings:
-                            exec_res = await execute_mcp_tool(
-                                mcp_bindings[call_name], parsed_args, tool_ctx
-                            )
-                        elif allow_builtin:
-                            exec_res = await builtin_registry.execute(
-                                call_name, parsed_args, tool_ctx
-                            )
+                            if isinstance(hook_item, ToolExecutionResult):
+                                blocked_res = hook_item
+                            else:
+                                yield hook_item
+
+                        if blocked_res is not None:
+                            exec_res = blocked_res
                         else:
-                            exec_res = ToolExecutionResult(
-                                output={
-                                    "error": f"Tool '{call_name}' is disabled by your access policy."
-                                }
+                            if (
+                                allow_image_gen
+                                and call_name == GENERATE_IMAGE_TOOL_NAME
+                                and image_candidates
+                            ):
+                                exec_res = ToolExecutionResult(
+                                    output={"error": "Image generation returned no result."}
+                                )
+                                async for item in stream_delegated_image(
+                                    candidates=image_candidates,
+                                    args=parsed_args,
+                                    ctx=tool_ctx,
+                                    google_client=self._google_client,
+                                    step_delay_seconds=0.28,
+                                ):
+                                    if isinstance(item, ImageProgressEvent):
+                                        yield item
+                                    else:
+                                        exec_res = item
+                                del_log_id = exec_res.output.get("usage_log_id")
+                                if isinstance(del_log_id, str) and del_log_id:
+                                    delegated_log_ids.append(del_log_id)
+                                del_cost = exec_res.output.get("cost")
+                                if isinstance(del_cost, (int, float)) and del_cost > 0:
+                                    delegated_cost += float(del_cost)
+                            elif allow_mcp and call_name in mcp_bindings:
+                                exec_res = await execute_mcp_tool(
+                                    mcp_bindings[call_name], parsed_args, tool_ctx
+                                )
+                            elif allow_builtin:
+                                exec_res = await builtin_registry.execute(
+                                    call_name, parsed_args, tool_ctx
+                                )
+                            else:
+                                exec_res = ToolExecutionResult(
+                                    output={
+                                        "error": f"Tool '{call_name}' is disabled by your access policy."
+                                    }
+                                )
+
+                            exec_res, post_hook_events = apply_post_tool_hooks(
+                                active_hooks,
+                                tool_name=call_name,
+                                tool_call_id=call_id,
+                                args=parsed_args,
+                                exec_res=exec_res,
+                                is_admin=is_admin,
                             )
+                            for post_ev in post_hook_events:
+                                yield post_ev
 
                         tool_calls_saved.append(
                             {

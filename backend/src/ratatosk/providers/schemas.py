@@ -51,6 +51,27 @@ class ToolResultEvent(BaseModel):
     result: dict[str, Any] = {}
 
 
+class HookEvent(BaseModel):
+    type: Literal["hook"] = "hook"
+    event: Literal["pre_tool_use", "post_tool_use"]
+    action: Literal["allow", "block", "confirm", "log"]
+    hook_name: str
+    tool_name: str
+    tool_call_id: str | None = None
+    message: str | None = None
+
+
+class ToolConfirmationEvent(BaseModel):
+    type: Literal["tool_confirmation"] = "tool_confirmation"
+    confirmation_id: str
+    tool_call_id: str | None = None
+    tool_name: str
+    args: dict[str, Any] = {}
+    hook_name: str
+    message: str
+    timeout_seconds: float = 120.0
+
+
 class AttachmentEvent(BaseModel):
     type: Literal["attachment"] = "attachment"
     id: str
@@ -118,6 +139,8 @@ type StreamEvent = (
     | TextEvent
     | ToolCallEvent
     | ToolResultEvent
+    | HookEvent
+    | ToolConfirmationEvent
     | ImageProgressEvent
     | AttachmentEvent
     | SourcesEvent

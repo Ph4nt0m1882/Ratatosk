@@ -6,9 +6,11 @@ import '../../../data/services/ratatosk_api_client.dart';
 import '../../../domain/models/app_theme_spec.dart';
 import '../../../domain/models/user_session.dart';
 import '../l10n/locale_controller.dart';
+import 'openai_providers_admin_tab.dart';
 
 enum _AdminSubTab {
   systemPrompts,
+  aiProviders,
   serverSettings,
   users,
   globalMcp,
@@ -62,6 +64,9 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
   // 4. Global MCP state
   List<Map<String, dynamic>> _allMcpServers = const [];
 
+  // 5. OpenAI-compatible AI providers state
+  List<Map<String, dynamic>> _openAiProviders = const [];
+
   bool get _isAdmin => widget.session?.isAdmin ?? false;
   bool get _isOnline =>
       widget.session != null &&
@@ -108,6 +113,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         _api.listUsers(session),
         _api.listMcpServers(session, allUsers: true),
         _api.getInspectorModelOptions(session),
+        _api.listOpenAiCompatibleProviders(session),
       ]);
       if (!mounted) return;
 
@@ -121,6 +127,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
       final users = results[3] as List<Map<String, dynamic>>;
       final mcpList = results[4] as List<Map<String, dynamic>>;
       final inspectorOpts = results[5] as Map<String, dynamic>;
+      final openAiProviders = results[6] as List<Map<String, dynamic>>;
 
       setState(() {
         _systemPrompts = prompts;
@@ -136,6 +143,7 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         _applyServerSettingsToControllers(srvSettings);
         _users = users;
         _allMcpServers = mcpList;
+        _openAiProviders = openAiProviders;
       });
     } catch (e) {
       _setFeedback(
@@ -749,6 +757,14 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
               ),
               const SizedBox(width: 8),
               _AdminTabChip(
+                icon: Icons.dns_rounded,
+                label: l10n.adminTabAiProviders(_openAiProviders.length),
+                selected: _activeTab == _AdminSubTab.aiProviders,
+                onTap: () =>
+                    setState(() => _activeTab = _AdminSubTab.aiProviders),
+              ),
+              const SizedBox(width: 8),
+              _AdminTabChip(
                 icon: Icons.settings_suggest_rounded,
                 label: l10n.adminTabServer,
                 selected: _activeTab == _AdminSubTab.serverSettings,
@@ -811,6 +827,13 @@ class _AdminSettingsPanelState extends State<AdminSettingsPanel> {
         else
           switch (_activeTab) {
             _AdminSubTab.systemPrompts => _buildSystemPromptsView(spec),
+            _AdminSubTab.aiProviders => OpenAiProvidersAdminTab(
+                session: widget.session!,
+                api: _api,
+                providers: _openAiProviders,
+                onReload: _loadAllAdminData,
+                onFeedback: _setFeedback,
+              ),
             _AdminSubTab.serverSettings => _buildServerSettingsView(spec),
             _AdminSubTab.users => _buildUsersView(spec),
             _AdminSubTab.globalMcp => _buildGlobalMcpView(spec),

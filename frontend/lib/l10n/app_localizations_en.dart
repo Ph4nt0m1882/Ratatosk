@@ -681,4 +681,95 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get composerCustomizationsTooltip =>
       'Manage Persona, @rules, and /commands';
+
+  @override
+  String adminTabAiProviders(int count) {
+    return 'AI Servers ($count)';
+  }
+
+  @override
+  String get adminProvidersHeader => 'OpenAI-Compatible AI Servers';
+
+  @override
+  String get adminProvidersSubtitle =>
+      'Connect self-hosted servers (vLLM, Ollama, llama.cpp) or compatible APIs.';
+
+  @override
+  String get adminProvidersAddButton => 'Add server';
+
+  @override
+  String get adminProvidersTestButton => 'Test';
+
+  @override
+  String get adminProvidersEmpty =>
+      'No OpenAI-compatible server configured yet. Add a local vLLM, Ollama, or llama.cpp endpoint to expose its models in Ratatosk.';
+
+  @override
+  String get adminProviderIdField => 'Provider ID (slug)';
+
+  @override
+  String get adminProviderNameField => 'Display name';
+
+  @override
+  String get adminProviderUrlField =>
+      'Base URL (e.g. http://localhost:8001/v1)';
+
+  @override
+  String get adminProviderApiKeyField => 'API Key (optional)';
+
+  @override
+  String get adminProviderClearKeyLabel => 'Clear stored API key';
+
+  @override
+  String get adminProviderEngineField => 'Engine type';
+
+  @override
+  String get adminProviderContextField => 'Default context window';
+
+  @override
+  String get adminProviderToolsToggle =>
+      'Enable tool calling (builtin & MCP tools)';
+
+  @override
+  String get adminProviderVisionToggle => 'Enable image attachments (vision)';
+
+  @override
+  String get dockerDeployButton => 'Deploy via Docker';
+
+  @override
+  String get dockerDeployTitle => 'Deploy Local / Remote AI Server (Docker)';
+
+  @override
+  String get dockerPresetsLabel => 'Quick presets (optimized for 8 GB VRAM)';
+
+  @override
+  String get dockerModelField => 'Model ID (HuggingFace or Ollama tag)';
+
+  @override
+  String get dockerPortField => 'Host port';
+
+  @override
+  String get dockerUseGpuToggle => 'Use NVIDIA GPU (--gpus all)';
+
+  @override
+  String get dockerGpuReadySub => 'CUDA GPU passthrough is ready in Docker';
+
+  @override
+  String get dockerGpuNotReadySub =>
+      'GPU passthrough not configured — disable for CPU mode (Ollama / llama.cpp)';
+
+  @override
+  String get dockerAdvancedOptions =>
+      'Advanced options (quantization, token, remote DOCKER_HOST)';
+
+  @override
+  String get dockerLaunchButton => 'Deploy & Connect';
+
+  @override
+  String get dockerRunInBackground => 'Run in background';
+
+  @override
+  String dockerManagedContainersHeader(int count) {
+    return 'Managed Docker Containers ($count)';
+  }
 }

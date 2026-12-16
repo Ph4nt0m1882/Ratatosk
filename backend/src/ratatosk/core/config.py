@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # list of different AI API key
     google_api_key: str = ""
 
+    # optional default OpenAI-compatible endpoint (e.g. vLLM, Ollama, llama.cpp, OpenRouter)
+    openai_compatible_base_url: str = ""
+    openai_compatible_api_key: str = ""
+    openai_compatible_id: str = "openai-compatible"
+    openai_compatible_name: str = "OpenAI Compatible"
+
     # path or url to the database
     database_url: str = ""
 

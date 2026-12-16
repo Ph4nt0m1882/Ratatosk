@@ -203,7 +203,10 @@ class ChatTopBar extends StatelessWidget {
                   session: viewModel.session,
                   initialSection: SettingsSection.general,
                 );
-                await viewModel.refreshCustomizations();
+                await Future.wait([
+                  viewModel.refreshCustomizations(),
+                  viewModel.refreshModels(),
+                ]);
               },
               child: Icon(
                 Icons.tune_rounded,

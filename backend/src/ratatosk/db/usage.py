@@ -37,6 +37,17 @@ def _lookup_google_pricing(model: str) -> tuple[float, float]:
         return 0.0, 0.0
 
 
+def _lookup_openai_compatible_pricing(provider: str) -> tuple[float, float]:
+    """Return `(input_per_1m_usd, output_per_1m_usd)` configured on an OpenAI-compatible provider."""
+    cfg = dynamic_settings.get_openai_compatible_provider(provider)
+    if cfg is None:
+        return 0.0, 0.0
+    return (
+        float(cfg.input_price_per_1m or 0.0),
+        float(cfg.output_price_per_1m or 0.0),
+    )
+
+
 async def compute_model_cost_usd(
     provider: str,
     model: str,
@@ -48,10 +59,12 @@ async def compute_model_cost_usd(
     """Compute canonical USD cost from token counts and provider registry pricing."""
     if provider == "google":
         in_rate, out_rate = await asyncio.to_thread(_lookup_google_pricing, model)
+        total_out = max(0, int(output_tokens)) + max(0, int(thoughts_tokens))
     else:
-        in_rate, out_rate = 0.0, 0.0
+        in_rate, out_rate = _lookup_openai_compatible_pricing(provider)
+        # OpenAI-compatible completion_tokens already includes reasoning_tokens
+        total_out = max(0, int(output_tokens))
 
-    total_out = max(0, int(output_tokens)) + max(0, int(thoughts_tokens))
     total_in = max(0, int(input_tokens))
     usd = (in_rate * total_in + out_rate * total_out) / 1_000_000.0
     return round(usd, 8)

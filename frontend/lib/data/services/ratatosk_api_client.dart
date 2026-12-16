@@ -724,6 +724,243 @@ class RatatoskApiClient {
     return jsonDecode(resp.body) as Map<String, dynamic>;
   }
 
+  // ==================== OPENAI-COMPATIBLE PROVIDERS (ADMIN) ====================
+
+  Future<List<Map<String, dynamic>>> listOpenAiCompatibleProviders(
+    UserSession session,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/openai-compatible',
+    );
+    final resp = await _authGet(session, uri);
+    if (resp.statusCode != 200) {
+      throw Exception('Erreur chargement serveurs IA (${resp.statusCode})');
+    }
+    final decoded = jsonDecode(resp.body) as List<dynamic>;
+    return decoded.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<Map<String, dynamic>> createOpenAiCompatibleProvider(
+    UserSession session,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/openai-compatible',
+    );
+    final resp = await _authPost(session, uri, jsonPayload: payload);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur ajout serveur IA (${resp.statusCode}): ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateOpenAiCompatibleProvider(
+    UserSession session,
+    String providerId,
+    Map<String, dynamic> patch,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/openai-compatible/${Uri.encodeComponent(providerId)}',
+    );
+    final resp = await _authPatch(session, uri, patch);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur modification serveur IA (${resp.statusCode}): ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<void> deleteOpenAiCompatibleProvider(
+    UserSession session,
+    String providerId,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/openai-compatible/${Uri.encodeComponent(providerId)}',
+    );
+    final resp = await _authDelete(session, uri);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur suppression serveur IA (${resp.statusCode}): ${resp.body}');
+    }
+  }
+
+  Future<Map<String, dynamic>> testOpenAiCompatibleProvider(
+    UserSession session,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/openai-compatible/test',
+    );
+    final resp = await _authPost(session, uri, jsonPayload: payload);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur test connexion (${resp.statusCode}): ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  // ==================== DOCKER AUTO-DEPLOY (ADMIN) ====================
+
+  Future<Map<String, dynamic>> getDockerCapabilities(
+    UserSession session, {
+    String dockerHost = '',
+  }) async {
+    final q = dockerHost.trim().isEmpty
+        ? ''
+        : '?docker_host=${Uri.encodeQueryComponent(dockerHost.trim())}';
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/capabilities$q',
+    );
+    final resp = await _authGet(session, uri);
+    if (resp.statusCode != 200) {
+      throw Exception('Erreur détection Docker (${resp.statusCode})');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> listDockerContainers(
+    UserSession session, {
+    String dockerHost = '',
+  }) async {
+    final q = dockerHost.trim().isEmpty
+        ? ''
+        : '?docker_host=${Uri.encodeQueryComponent(dockerHost.trim())}';
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/containers$q',
+    );
+    final resp = await _authGet(session, uri);
+    if (resp.statusCode != 200) {
+      throw Exception('Erreur liste conteneurs Docker (${resp.statusCode})');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deployDockerServer(
+    UserSession session,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/deploy',
+    );
+    final resp = await _authPost(session, uri, jsonPayload: payload);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      String detail = 'Erreur déploiement Docker (${resp.statusCode})';
+      try {
+        final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (decoded['detail'] != null) detail = decoded['detail'].toString();
+      } catch (_) {}
+      throw Exception(detail);
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> deployDockerAuto(
+    UserSession session,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/deploy/auto',
+    );
+    final resp = await _authPost(session, uri, jsonPayload: payload);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      String detail = 'Erreur déploiement auto Docker (${resp.statusCode})';
+      try {
+        final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (decoded['detail'] != null) detail = decoded['detail'].toString();
+      } catch (_) {}
+      throw Exception(detail);
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> probeHuggingFaceModel(
+    UserSession session,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/hf-probe',
+    );
+    final resp = await _authPost(session, uri, jsonPayload: payload);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      String detail = 'Erreur sonde Hugging Face (${resp.statusCode})';
+      try {
+        final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (decoded['detail'] != null) detail = decoded['detail'].toString();
+      } catch (_) {}
+      throw Exception(detail);
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getDockerDeployJob(
+    UserSession session,
+    String jobId,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/jobs/${Uri.encodeComponent(jobId)}',
+    );
+    final resp = await _authGet(session, uri);
+    if (resp.statusCode != 200) {
+      throw Exception('Erreur suivi déploiement (${resp.statusCode})');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<void> startDockerContainer(
+    UserSession session,
+    String containerName,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/containers/${Uri.encodeComponent(containerName)}/start',
+    );
+    final resp = await _authPost(session, uri);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur démarrage conteneur (${resp.statusCode}): ${resp.body}');
+    }
+  }
+
+  Future<void> stopDockerContainer(
+    UserSession session,
+    String containerName,
+  ) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/containers/${Uri.encodeComponent(containerName)}/stop',
+    );
+    final resp = await _authPost(session, uri);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur arrêt conteneur (${resp.statusCode}): ${resp.body}');
+    }
+  }
+
+  Future<void> removeDockerContainer(
+    UserSession session,
+    String containerName, {
+    bool removeProvider = true,
+  }) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/containers/${Uri.encodeComponent(containerName)}?remove_provider=$removeProvider',
+    );
+    final resp = await _authDelete(session, uri);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('Erreur suppression conteneur (${resp.statusCode}): ${resp.body}');
+    }
+  }
+
+  Future<List<String>> getDockerContainerLogs(
+    UserSession session,
+    String containerName, {
+    int tail = 120,
+  }) async {
+    final uri = Uri.parse(
+      '${session.serverUrl}/settings/providers/docker/containers/${Uri.encodeComponent(containerName)}/logs?tail=$tail',
+    );
+    final resp = await _authGet(session, uri);
+    if (resp.statusCode != 200) {
+      throw Exception('Erreur lecture logs (${resp.statusCode})');
+    }
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    return ((decoded['logs'] as List<dynamic>?) ?? const [])
+        .map((e) => e.toString())
+        .toList();
+  }
+
   // ==================== PERSONA, RULES & COMMANDS ====================
 
   Future<List<PersonaFacetModel>> listPersonaFacets(

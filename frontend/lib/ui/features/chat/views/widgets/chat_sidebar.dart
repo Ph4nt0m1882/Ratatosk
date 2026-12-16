@@ -320,7 +320,10 @@ class ChatSidebar extends StatelessWidget {
                       session: viewModel.session,
                       initialSection: SettingsSection.general,
                     );
-                    await viewModel.refreshCustomizations();
+                    await Future.wait([
+                      viewModel.refreshCustomizations(),
+                      viewModel.refreshModels(),
+                    ]);
                   },
                   icon: Icon(
                     Icons.tune_rounded,

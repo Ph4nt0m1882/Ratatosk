@@ -25,8 +25,10 @@ from .delegation import (
     VALID_ASPECT_RATIOS,
     DelegationModelCandidate,
     build_generate_image_declaration,
+    build_openai_generate_image_tool,
     build_progressive_denoising_previews,
     resolve_delegation_models,
+    stream_delegated_image,
     stream_google_delegated_image,
 )
 from .mcp import (
@@ -58,6 +60,7 @@ __all__ = [
     "afc_tool",
     "build_generate_image_declaration",
     "build_mcp_tool_name",
+    "build_openai_generate_image_tool",
     "build_progressive_denoising_previews",
     "builtin_registry",
     "builtin_tool",
@@ -75,5 +78,6 @@ __all__ = [
     "reset_server",
     "resolve_delegation_models",
     "sanitize_mcp_name",
+    "stream_delegated_image",
     "stream_google_delegated_image",
 ]

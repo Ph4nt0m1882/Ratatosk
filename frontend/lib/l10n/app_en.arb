@@ -336,5 +336,46 @@
   "composerRulesHeader": "Rules (@mention)",
   "composerManageCustomizations": "Manage",
   "composerCustomizationsPill": "Rules & /",
-  "composerCustomizationsTooltip": "Manage Persona, @rules, and /commands"
+  "composerCustomizationsTooltip": "Manage Persona, @rules, and /commands",
+  "adminTabAiProviders": "AI Servers ({count})",
+  "@adminTabAiProviders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminProvidersHeader": "OpenAI-Compatible AI Servers",
+  "adminProvidersSubtitle": "Connect self-hosted servers (vLLM, Ollama, llama.cpp) or compatible APIs.",
+  "adminProvidersAddButton": "Add server",
+  "adminProvidersTestButton": "Test",
+  "adminProvidersEmpty": "No OpenAI-compatible server configured yet. Add a local vLLM, Ollama, or llama.cpp endpoint to expose its models in Ratatosk.",
+  "adminProviderIdField": "Provider ID (slug)",
+  "adminProviderNameField": "Display name",
+  "adminProviderUrlField": "Base URL (e.g. http://localhost:8001/v1)",
+  "adminProviderApiKeyField": "API Key (optional)",
+  "adminProviderClearKeyLabel": "Clear stored API key",
+  "adminProviderEngineField": "Engine type",
+  "adminProviderContextField": "Default context window",
+  "adminProviderToolsToggle": "Enable tool calling (builtin & MCP tools)",
+  "adminProviderVisionToggle": "Enable image attachments (vision)",
+  "dockerDeployButton": "Deploy via Docker",
+  "dockerDeployTitle": "Deploy Local / Remote AI Server (Docker)",
+  "dockerPresetsLabel": "Quick presets (optimized for 8 GB VRAM)",
+  "dockerModelField": "Model ID (HuggingFace or Ollama tag)",
+  "dockerPortField": "Host port",
+  "dockerUseGpuToggle": "Use NVIDIA GPU (--gpus all)",
+  "dockerGpuReadySub": "CUDA GPU passthrough is ready in Docker",
+  "dockerGpuNotReadySub": "GPU passthrough not configured — disable for CPU mode (Ollama / llama.cpp)",
+  "dockerAdvancedOptions": "Advanced options (quantization, token, remote DOCKER_HOST)",
+  "dockerLaunchButton": "Deploy & Connect",
+  "dockerRunInBackground": "Run in background",
+  "dockerManagedContainersHeader": "Managed Docker Containers ({count})",
+  "@dockerManagedContainersHeader": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

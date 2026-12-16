@@ -94,7 +94,8 @@ class ModelBadgeIcon extends StatelessWidget {
     }
 
     // 1b. Minimalist vector icons for chemical element nomenclature & model families
-    final modelSvg = _modelSpecificSvg(key, spec.accentColor);
+    final modelSvg = _modelSpecificSvg(key, spec.accentColor) ??
+        ProviderBadgeIcon._providerSvg(key, spec.accentColor);
     if (modelSvg != null) {
       return SvgPicture.string(modelSvg, width: size, height: size);
     }
@@ -233,6 +234,23 @@ class ProviderBadgeIcon extends StatelessWidget {
       case 'mistral':
         return '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
             '<path d="M4 18V6L12 13L20 6V18" stroke="#F97316" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+            '</svg>';
+      case 'vllm':
+        return '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+            '<path d="M4 6L12 19L20 6" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+            '<path d="M9 6L12 11.5L15 6" stroke="#FBBF24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+            '</svg>';
+      case 'ollama':
+      case 'llama_cpp':
+      case 'llama-cpp':
+      case 'openrouter':
+      case 'openai-compatible':
+      case 'local':
+        return '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+            '<rect x="4" y="5" width="16" height="6" rx="2" stroke="#10B981" stroke-width="1.8"/>'
+            '<rect x="4" y="13" width="16" height="6" rx="2" stroke="#10B981" stroke-width="1.8"/>'
+            '<circle cx="8" cy="8" r="1.2" fill="#10B981"/>'
+            '<circle cx="8" cy="16" r="1.2" fill="#10B981"/>'
             '</svg>';
       default:
         return null;

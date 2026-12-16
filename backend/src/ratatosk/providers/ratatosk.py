@@ -1,7 +1,15 @@
 from collections.abc import AsyncIterator
+from typing import Any
 
+from ratatosk.core.config import settings
+from ratatosk.core.dynamic_settings import (
+    OpenAICompatibleProviderConfig,
+    dynamic_settings,
+    normalize_provider_slug,
+)
 from ratatosk.providers.google import GoogleProvider
 from ratatosk.providers.instant_context import InstantContext
+from ratatosk.providers.openai_compatible import OpenAICompatibleProvider
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
@@ -17,17 +25,102 @@ class RatatoskProvider(BaseProvider):
         self.provider_id = "ratatosk"
         self.display_name = "Ratatosk"
 
-        all_candidates: list[BaseProvider] = [
-            GoogleProvider(),
-        ]
-        self._subproviders = [p for p in all_candidates if p.is_available()]
+        self._google_provider = GoogleProvider()
+        self._subproviders: list[BaseProvider] = []
         self._models_cache: dict[str, BaseProvider] = {}
+        self._config_signature: str = ""
+        self.reload_providers()
+
+    def _collect_openai_compatible_configs(self) -> list[OpenAICompatibleProviderConfig]:
+        configs = list(dynamic_settings.openai_compatible_providers)
+        seen_ids = {c.id for c in configs}
+
+        if settings.openai_compatible_base_url.strip():
+            env_slug = normalize_provider_slug(
+                settings.openai_compatible_id, fallback="openai-compatible"
+            )
+            if env_slug not in seen_ids:
+                try:
+                    configs.append(
+                        OpenAICompatibleProviderConfig(
+                            id=env_slug,
+                            display_name=settings.openai_compatible_name.strip()
+                            or "OpenAI Compatible",
+                            base_url=settings.openai_compatible_base_url,
+                            api_key=settings.openai_compatible_api_key,
+                        )
+                    )
+                except ValueError:
+                    pass
+        return configs
+
+    def _compute_signature(
+        self, configs: list[OpenAICompatibleProviderConfig]
+    ) -> str:
+        return "|".join(
+            f"{c.id}:{c.base_url}:{c.enabled}:{c.engine_type}:{c.supports_tools}:{c.supports_vision}:{bool(c.api_key)}:{c.input_price_per_1m}:{c.output_price_per_1m}"
+            for c in configs
+        )
+
+    def reload_providers(self) -> None:
+        """Rebuild active subproviders from static (.env) and dynamic settings."""
+        configs = self._collect_openai_compatible_configs()
+        candidates: list[BaseProvider] = [self._google_provider]
+        for cfg in configs:
+            if cfg.enabled:
+                candidates.append(OpenAICompatibleProvider(cfg))
+        self._subproviders = [p for p in candidates if p.is_available()]
+        self._models_cache.clear()
+        self._config_signature = self._compute_signature(configs)
+
+    def _ensure_providers_fresh(self) -> None:
+        configs = self._collect_openai_compatible_configs()
+        if self._compute_signature(configs) != self._config_signature:
+            self.reload_providers()
 
     def is_available(self) -> bool:
+        self._ensure_providers_fresh()
         return len(self._subproviders) > 0
+
+    def get_subprovider(self, provider_id: str) -> BaseProvider | None:
+        """Return an active subprovider by `provider_id` (or None if disabled/missing)."""
+        self._ensure_providers_fresh()
+        for sub_p in self._subproviders:
+            if sub_p.provider_id == provider_id:
+                return sub_p
+        return None
+
+    async def get_delegation_catalogs(
+        self,
+        *,
+        active_provider_id: str,
+        active_catalog: dict[str, Any] | list[dict[str, Any]] | None = None,
+    ) -> dict[str, dict[str, Any] | list[dict[str, Any]]]:
+        """Collect raw model catalogs across active subproviders for cross-provider delegation."""
+        self._ensure_providers_fresh()
+        catalogs: dict[str, dict[str, Any] | list[dict[str, Any]]] = {}
+        if active_catalog is not None:
+            catalogs[active_provider_id] = active_catalog
+
+        for sub_p in self._subproviders:
+            if sub_p.provider_id == active_provider_id and active_catalog is not None:
+                continue
+            try:
+                raw_models = await sub_p.list_models(force_update=False)
+            except TypeError:
+                try:
+                    raw_models = await sub_p.list_models()
+                except Exception:  # noqa: BLE001
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
+            if raw_models:
+                catalogs[sub_p.provider_id] = raw_models
+        return catalogs
 
     async def list_models(self, force_update: bool = False) -> list[ModelInfo]:
         """List all available models from the subproviders."""
+        self._ensure_providers_fresh()
         unified_list: list[ModelInfo] = []
         self._models_cache.clear()
 
@@ -81,6 +174,9 @@ class RatatoskProvider(BaseProvider):
                 )
                 unified_list.append(model_info)
                 self._models_cache[model_info.id] = sub_p
+                remote_id = m.get("remote_id")
+                if isinstance(remote_id, str) and remote_id and remote_id not in self._models_cache:
+                    self._models_cache[remote_id] = sub_p
 
         return unified_list
 
@@ -133,6 +229,7 @@ class RatatoskProvider(BaseProvider):
 
     async def _get_provider_for_model(self, model: str) -> tuple[BaseProvider, str]:
         """Route a model ID (or 'provider/model') to its BaseProvider in O(1)."""
+        self._ensure_providers_fresh()
 
         if "/" in model:
             provider, clean_model = model.split("/", 1)

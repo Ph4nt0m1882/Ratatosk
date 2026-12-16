@@ -1303,6 +1303,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Manage Persona, @rules, and /commands'**
   String get composerCustomizationsTooltip;
+
+  /// No description provided for @adminTabAiProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Servers ({count})'**
+  String adminTabAiProviders(int count);
+
+  /// No description provided for @adminProvidersHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI-Compatible AI Servers'**
+  String get adminProvidersHeader;
+
+  /// No description provided for @adminProvidersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect self-hosted servers (vLLM, Ollama, llama.cpp) or compatible APIs.'**
+  String get adminProvidersSubtitle;
+
+  /// No description provided for @adminProvidersAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add server'**
+  String get adminProvidersAddButton;
+
+  /// No description provided for @adminProvidersTestButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get adminProvidersTestButton;
+
+  /// No description provided for @adminProvidersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No OpenAI-compatible server configured yet. Add a local vLLM, Ollama, or llama.cpp endpoint to expose its models in Ratatosk.'**
+  String get adminProvidersEmpty;
+
+  /// No description provided for @adminProviderIdField.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider ID (slug)'**
+  String get adminProviderIdField;
+
+  /// No description provided for @adminProviderNameField.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get adminProviderNameField;
+
+  /// No description provided for @adminProviderUrlField.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL (e.g. http://localhost:8001/v1)'**
+  String get adminProviderUrlField;
+
+  /// No description provided for @adminProviderApiKeyField.
+  ///
+  /// In en, this message translates to:
+  /// **'API Key (optional)'**
+  String get adminProviderApiKeyField;
+
+  /// No description provided for @adminProviderClearKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stored API key'**
+  String get adminProviderClearKeyLabel;
+
+  /// No description provided for @adminProviderEngineField.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine type'**
+  String get adminProviderEngineField;
+
+  /// No description provided for @adminProviderContextField.
+  ///
+  /// In en, this message translates to:
+  /// **'Default context window'**
+  String get adminProviderContextField;
+
+  /// No description provided for @adminProviderToolsToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable tool calling (builtin & MCP tools)'**
+  String get adminProviderToolsToggle;
+
+  /// No description provided for @adminProviderVisionToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable image attachments (vision)'**
+  String get adminProviderVisionToggle;
+
+  /// No description provided for @dockerDeployButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy via Docker'**
+  String get dockerDeployButton;
+
+  /// No description provided for @dockerDeployTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy Local / Remote AI Server (Docker)'**
+  String get dockerDeployTitle;
+
+  /// No description provided for @dockerPresetsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick presets (optimized for 8 GB VRAM)'**
+  String get dockerPresetsLabel;
+
+  /// No description provided for @dockerModelField.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ID (HuggingFace or Ollama tag)'**
+  String get dockerModelField;
+
+  /// No description provided for @dockerPortField.
+  ///
+  /// In en, this message translates to:
+  /// **'Host port'**
+  String get dockerPortField;
+
+  /// No description provided for @dockerUseGpuToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use NVIDIA GPU (--gpus all)'**
+  String get dockerUseGpuToggle;
+
+  /// No description provided for @dockerGpuReadySub.
+  ///
+  /// In en, this message translates to:
+  /// **'CUDA GPU passthrough is ready in Docker'**
+  String get dockerGpuReadySub;
+
+  /// No description provided for @dockerGpuNotReadySub.
+  ///
+  /// In en, this message translates to:
+  /// **'GPU passthrough not configured — disable for CPU mode (Ollama / llama.cpp)'**
+  String get dockerGpuNotReadySub;
+
+  /// No description provided for @dockerAdvancedOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options (quantization, token, remote DOCKER_HOST)'**
+  String get dockerAdvancedOptions;
+
+  /// No description provided for @dockerLaunchButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy & Connect'**
+  String get dockerLaunchButton;
+
+  /// No description provided for @dockerRunInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in background'**
+  String get dockerRunInBackground;
+
+  /// No description provided for @dockerManagedContainersHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed Docker Containers ({count})'**
+  String dockerManagedContainersHeader(int count);
 }
 
 class _AppLocalizationsDelegate

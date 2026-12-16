@@ -218,6 +218,23 @@ def build_generate_image_declaration(
     }
 
 
+def build_openai_generate_image_tool(
+    candidates: list[DelegationModelCandidate],
+) -> dict[str, Any] | None:
+    """Build an OpenAI-compatible function tool declaration for `generate_image`."""
+    decl = build_generate_image_declaration(candidates)
+    if decl is None:
+        return None
+    return {
+        "type": "function",
+        "function": {
+            "name": decl["name"],
+            "description": decl["description"],
+            "parameters": decl["parameters_json_schema"],
+        },
+    }
+
+
 def build_progressive_denoising_previews(
     image_bytes: bytes,
     steps: int = 3,
@@ -547,4 +564,73 @@ async def stream_google_delegated_image(
                 model=target_model,
             )
         ],
+    )
+
+
+async def stream_delegated_image(
+    *,
+    candidates: list[DelegationModelCandidate],
+    args: dict[str, Any] | None,
+    ctx: ToolContext,
+    google_client: Any = None,
+    denoising_steps: int = 3,
+    step_delay_seconds: float = 0.02,
+) -> AsyncIterator[ImageProgressEvent | ToolExecutionResult]:
+    """Dispatch `generate_image` to the target provider selected among `candidates`."""
+    if not candidates:
+        yield ToolExecutionResult(
+            output={"error": "No image-generation model is available for delegation."}
+        )
+        return
+
+    call_args = dict(args or {})
+    requested_model = str(call_args.get("model") or "").strip()
+    by_id = {c.id: c for c in candidates}
+    selected = by_id.get(requested_model) or candidates[0]
+
+    if selected.provider_id == "google":
+        client = google_client
+        if client is None:
+            try:
+                from ratatosk.providers import provider as global_provider
+
+                google_sub = global_provider.get_subprovider("google")
+                client = getattr(google_sub, "_client", None) if google_sub else None
+            except Exception:  # noqa: BLE001
+                client = None
+
+        if client is None:
+            from google import genai
+            from ratatosk.core.config import settings
+
+            if settings.google_api_key:
+                client = genai.Client(api_key=settings.google_api_key)
+
+        if client is None:
+            yield ToolExecutionResult(
+                output={
+                    "error": "Google provider client is not configured for image delegation."
+                }
+            )
+            return
+
+        google_candidates = [c for c in candidates if c.provider_id == "google"]
+        async for item in stream_google_delegated_image(
+            client=client,
+            candidates=google_candidates,
+            args=call_args,
+            ctx=ctx,
+            denoising_steps=denoising_steps,
+            step_delay_seconds=step_delay_seconds,
+        ):
+            yield item
+        return
+
+    yield ToolExecutionResult(
+        output={
+            "error": (
+                f"Delegated image generation on provider '{selected.provider_id}' "
+                "is not supported yet."
+            )
+        }
     )

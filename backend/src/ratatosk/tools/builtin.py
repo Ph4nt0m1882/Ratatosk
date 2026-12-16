@@ -71,6 +71,16 @@ class BuiltinToolSpec:
             "parameters_json_schema": self.parameters_schema,
         }
 
+    def to_openai_tool(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters_schema,
+            },
+        }
+
 
 def _build_parameters_schema(
     func: Callable[..., Any],
@@ -169,6 +179,17 @@ class BuiltinToolRegistry:
     ) -> list[dict[str, Any]]:
         return [
             spec.to_google_declaration()
+            for spec in self.list_exposed_specs(unlocked_tools, is_admin=is_admin)
+        ]
+
+    def get_openai_tools(
+        self,
+        unlocked_tools: list[str] | set[str] | None = None,
+        *,
+        is_admin: bool = False,
+    ) -> list[dict[str, Any]]:
+        return [
+            spec.to_openai_tool()
             for spec in self.list_exposed_specs(unlocked_tools, is_admin=is_admin)
         ]
 

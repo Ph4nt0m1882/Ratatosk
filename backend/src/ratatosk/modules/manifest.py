@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ratatosk.providers.customizations_context import normalize_customization_slug
+_MODULE_SLUG_RE = re.compile(r"[^a-zA-Z0-9-]+")
 
 
 class ModuleSettingField(BaseModel):
@@ -114,7 +115,8 @@ class ModuleManifest(BaseModel):
     @field_validator("id")
     @classmethod
     def _clean_id(cls, value: str) -> str:
-        slug = normalize_customization_slug(value.replace(".", "-"), fallback="module")
+        stripped = value.strip().lstrip("/@").replace(".", "-")
+        slug = _MODULE_SLUG_RE.sub("-", stripped).strip("-").lower()[:100]
         if not slug:
             raise ValueError("Module id cannot be empty.")
         return slug

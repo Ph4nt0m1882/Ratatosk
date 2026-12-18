@@ -16,7 +16,7 @@ from ratatosk.core.policies import resolve_user_policy
 from ratatosk.core.security import get_current_user
 from ratatosk.db.models import Command, Rule, Skill, User
 from ratatosk.db.session import async_session_maker
-from ratatosk.modules import module_registry
+from ratatosk.modules.registry import module_registry
 from ratatosk.providers.customizations_context import (
     ParsedMarkdownCommand,
     ParsedMarkdownRule,

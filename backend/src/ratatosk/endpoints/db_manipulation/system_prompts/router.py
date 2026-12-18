@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from ratatosk.core.security import get_current_admin, get_current_user
 from ratatosk.db.models import User
-from ratatosk.modules import module_registry
+from ratatosk.db.prompts import invalidate_system_prompts_cache
 
 from .add import add_new_system_prompts
 from .get import get_system_prompts
@@ -36,6 +36,8 @@ async def list_extended_system_prompts(
     only_active: bool = False,
 ) -> dict[str, Any]:
     """Return local Ratatosk system prompts alongside federated prompts from active modules (e.g. MLflow)."""
+    from ratatosk.modules import module_registry
+
     local_prompts = await requests_system_prompts(only_active)
     federated = await module_registry.extend_table("prompts", user.id)
     return {
@@ -53,7 +55,9 @@ async def system_prompt(
 
 @router.post("", dependencies=[Depends(get_current_admin)])
 async def post_system_prompt(data: SystemPromptCreate) -> SystemPromptContent:
-    return await add_new_system_prompts(data)
+    res = await add_new_system_prompts(data)
+    invalidate_system_prompts_cache()
+    return res
 
 
 @router.patch("", dependencies=[Depends(get_current_admin)])
@@ -62,19 +66,27 @@ async def patch_system_prompt(
     data: SystemPromptUpdate,
     response: Response,
 ) -> SystemPromptContent:
-    return await update_system_prompts(id, data, response)
+    res = await update_system_prompts(id, data, response)
+    invalidate_system_prompts_cache()
+    return res
 
 
 @router.delete("", status_code=204, dependencies=[Depends(get_current_admin)])
 async def delete_system_prompts(id: str):
-    return await remove_system_prompts(id)
+    res = await remove_system_prompts(id)
+    invalidate_system_prompts_cache()
+    return res
 
 
 @router.post("/reset", dependencies=[Depends(get_current_admin)])
 async def post_reset_system_prompts(id: str) -> SystemPromptContent:
-    return await reset_system_prompt(id)
+    res = await reset_system_prompt(id)
+    invalidate_system_prompts_cache()
+    return res
 
 
 @router.post("/reset/all", dependencies=[Depends(get_current_admin)])
 async def post_reset_all_system_prompts() -> list[SystemPromptMetadata]:
-    return await reset_all_system_prompt()
+    res = await reset_all_system_prompt()
+    invalidate_system_prompts_cache()
+    return res

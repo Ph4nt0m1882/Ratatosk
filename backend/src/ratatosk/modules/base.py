@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ratatosk.modules.manifest import ModuleManifest
-from ratatosk.providers.skills import UnifiedSkillView
+
+if TYPE_CHECKING:
+    from ratatosk.providers.skills import UnifiedSkillView
 
 
 @dataclass(slots=True)

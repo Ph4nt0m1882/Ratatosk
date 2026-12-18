@@ -22,10 +22,10 @@ def _lookup_google_pricing(model: str) -> tuple[float, float]:
             return 0.0, 0.0
         entry = models.get(clean_id)
         if entry is None:
-            # Strip date/version suffixes if needed (e.g. model_version returned by API)
-            for k, v in models.items():
+            # Prefer the longest matching model prefix (deterministic across dict order)
+            for k in sorted(models.keys(), key=len, reverse=True):
                 if clean_id.startswith(k):
-                    entry = v
+                    entry = models[k]
                     break
         if not isinstance(entry, dict):
             return 0.0, 0.0

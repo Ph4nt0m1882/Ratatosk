@@ -27,31 +27,29 @@ FALLBACK_EMBEDDING_MODELS = (
 
 def normalize_vector(vec: Sequence[float]) -> list[float]:
     """Return L2-normalized copy of a vector (safe for zero vectors)."""
-    norm_sq = sum(float(x) * float(x) for x in vec)
+    if not vec:
+        return []
+    floats = [float(x) for x in vec]
+    norm_sq = math.sumprod(floats, floats)
     if norm_sq <= 1e-18:
-        return [0.0 for _ in vec]
+        return [0.0] * len(floats)
     inv_norm = 1.0 / math.sqrt(norm_sq)
-    return [round(float(x) * inv_norm, 7) for x in vec]
+    return [round(x * inv_norm, 7) for x in floats]
 
 
 def cosine_similarity(
     vec_a: Sequence[float] | None, vec_b: Sequence[float] | None
 ) -> float:
-    """Compute cosine similarity between two equal-length float vectors."""
+    """Compute cosine similarity between two equal-length float vectors using C-accelerated `math.sumprod`."""
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
-    dot = 0.0
-    norm_a = 0.0
-    norm_b = 0.0
-    for a, b in zip(vec_a, vec_b):
-        fa = float(a)
-        fb = float(b)
-        dot += fa * fb
-        norm_a += fa * fa
-        norm_b += fb * fb
-    if norm_a <= 1e-18 or norm_b <= 1e-18:
+    norm_a = math.sumprod(vec_a, vec_a)
+    if norm_a <= 1e-18:
         return 0.0
-    return dot / math.sqrt(norm_a * norm_b)
+    norm_b = math.sumprod(vec_b, vec_b)
+    if norm_b <= 1e-18:
+        return 0.0
+    return math.sumprod(vec_a, vec_b) / math.sqrt(norm_a * norm_b)
 
 
 async def list_eligible_embedding_models(

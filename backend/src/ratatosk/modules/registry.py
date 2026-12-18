@@ -16,6 +16,11 @@ from typing import Any
 from sqlalchemy import or_, select
 
 from ratatosk.core.config import settings
+from ratatosk.core.security import (
+    decrypt_credentials_dict,
+    decrypt_secret,
+    encrypt_credentials_dict,
+)
 from ratatosk.db.models import RatatoskModule
 from ratatosk.db.session import async_session_maker
 from ratatosk.modules.base import BaseModuleRuntime, ModuleContext
@@ -56,7 +61,11 @@ def redact_secret(value: Any) -> str:
 def redact_credentials(creds: Mapping[str, Any] | None) -> dict[str, str]:
     if not creds:
         return {}
-    return {str(k): redact_secret(v) for k, v in creds.items() if v not in (None, "")}
+    return {
+        str(k): redact_secret(decrypt_secret(str(v)))
+        for k, v in creds.items()
+        if v not in (None, "")
+    }
 
 
 def detect_backend_code(
@@ -155,7 +164,7 @@ class ModuleRegistry:
             is_active=bool(row.is_active),
             manifest=manifest,
             config=dict(row.config or {}),
-            credentials=dict(row.credentials or {}),
+            credentials=decrypt_credentials_dict(row.credentials),
             install_dir=_resolve_install_dir(row.install_path),
         )
 
@@ -297,11 +306,7 @@ class ModuleRegistry:
         if config:
             merged_config.update(config)
 
-        clean_creds = {
-            str(k): v
-            for k, v in (credentials or {}).items()
-            if v not in (None, "")
-        }
+        clean_creds = encrypt_credentials_dict(credentials)
 
         now = datetime.now(UTC)
         row = RatatoskModule(
@@ -441,11 +446,7 @@ class ModuleRegistry:
             has_backend_code=has_backend,
             manifest=manifest.model_dump(),
             config=merged_config,
-            credentials={
-                str(k): v
-                for k, v in (credentials or {}).items()
-                if v not in (None, "")
-            },
+            credentials=encrypt_credentials_dict(credentials),
             is_active=is_active,
             created_at=now,
             updated_at=now,
@@ -1103,6 +1104,16 @@ class ModuleRegistry:
 
         data = await asyncio.to_thread(target.read_bytes)
         return data, guess_mime_type(clean_rel)
+
+    async def aclose(self) -> None:
+        """Close any pooled HTTP clients held by active module runtimes."""
+        for rt in (*self._builtins.values(), *self._dynamic_runtimes.values()):
+            close_fn = getattr(rt, "aclose", None)
+            if callable(close_fn):
+                try:
+                    await close_fn()
+                except Exception:  # noqa: BLE001
+                    logger.debug("Module runtime aclose error", exc_info=True)
 
 
 module_registry = ModuleRegistry()

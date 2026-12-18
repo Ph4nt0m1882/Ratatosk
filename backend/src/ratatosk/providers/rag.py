@@ -537,7 +537,17 @@ async def search_rag_chunks(
             return []
 
         stmt = (
-            select(DocumentChunk, Document)
+            select(
+                DocumentChunk.id,
+                DocumentChunk.document_id,
+                DocumentChunk.chunk_index,
+                DocumentChunk.content,
+                DocumentChunk.embedding,
+                DocumentChunk.chunk_metadata,
+                Document.filename,
+                Document.mime_type,
+                Document.user_id,
+            )
             .join(Document, DocumentChunk.document_id == Document.id)
             .where(owner_cond)
         )
@@ -559,34 +569,35 @@ async def search_rag_chunks(
     if not vectors:
         return []
     q_vec = vectors[0]
+    q_len = len(q_vec)
 
-    scored: list[tuple[float, str, int, DocumentChunk, Document]] = []
-    for chunk, doc in rows:
-        emb = chunk.embedding
-        if not emb or len(emb) != len(q_vec):
+    scored: list[tuple[float, str, int, Any]] = []
+    for row in rows:
+        emb = row.embedding
+        if not emb or len(emb) != q_len:
             continue
-        meta = chunk.chunk_metadata or {}
+        meta = row.chunk_metadata or {}
         chunk_model = meta.get("embedding_model")
         if q_model and chunk_model and chunk_model != q_model:
             continue
         sim = cosine_similarity(q_vec, emb)
         if sim >= min_score:
-            scored.append((sim, doc.filename.lower(), chunk.chunk_index, chunk, doc))
+            scored.append((sim, row.filename.lower(), row.chunk_index, row))
 
     scored.sort(key=lambda item: (-item[0], item[1], item[2]))
 
     results: list[RetrievedChunk] = []
-    for sim, _, _, chunk, doc in scored[:top_k]:
-        meta = dict(chunk.chunk_metadata or {})
+    for sim, _, _, row in scored[:top_k]:
+        meta = dict(row.chunk_metadata or {})
         results.append(
             RetrievedChunk(
-                chunk_id=chunk.id,
-                document_id=doc.id,
-                filename=doc.filename,
-                mime_type=doc.mime_type,
-                is_global=doc.user_id is None,
-                chunk_index=chunk.chunk_index,
-                content=chunk.content,
+                chunk_id=row.id,
+                document_id=row.document_id,
+                filename=row.filename,
+                mime_type=row.mime_type,
+                is_global=row.user_id is None,
+                chunk_index=row.chunk_index,
+                content=row.content,
                 section=meta.get("section"),
                 score=sim,
                 metadata=meta,

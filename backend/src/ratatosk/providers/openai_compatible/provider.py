@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 import httpx
 from sqlalchemy import select
 
+_REAL_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
+
 from ratatosk.core.currency import currency_manager
 from ratatosk.core.dynamic_settings import (
     OpenAICompatibleProviderConfig,
@@ -502,18 +504,50 @@ class OpenAICompatibleProvider(BaseProvider):
         self._google_client = google_client
         self._models_cache: dict[str, dict[str, Any]] = {}
         self._models_cached_at: float = 0.0
+        self._pooled_client: httpx.AsyncClient | None = None
+        self._pooled_loop_id: int | None = None
 
     def is_available(self) -> bool:
         return bool(self.config.enabled and self.config.base_url.strip())
 
-    def _make_client(self, *, timeout_seconds: float | None = None) -> tuple[httpx.AsyncClient, bool]:
+    def _make_client(
+        self, *, timeout_seconds: float | None = None
+    ) -> tuple[httpx.AsyncClient, bool]:
         if self._external_client is not None:
             return self._external_client, False
         t = timeout_seconds if timeout_seconds is not None else self.config.timeout_seconds
+        # Reuse a persistent keep-alive client in production (when httpx.AsyncClient isn't mocked)
+        if httpx.AsyncClient is _REAL_HTTPX_ASYNC_CLIENT and timeout_seconds is None:
+            try:
+                loop_id = id(asyncio.get_running_loop())
+            except RuntimeError:
+                loop_id = None
+            if (
+                loop_id is not None
+                and self._pooled_client is not None
+                and not self._pooled_client.is_closed
+                and self._pooled_loop_id == loop_id
+            ):
+                return self._pooled_client, False
+            if loop_id is not None:
+                client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(connect=10.0, read=t, write=30.0, pool=10.0),
+                    limits=httpx.Limits(max_keepalive_connections=10, max_connections=30),
+                    follow_redirects=True,
+                )
+                self._pooled_client = client
+                self._pooled_loop_id = loop_id
+                return client, False
         return httpx.AsyncClient(
             timeout=httpx.Timeout(connect=10.0, read=t, write=30.0, pool=10.0),
             follow_redirects=True,
         ), True
+
+    async def aclose(self) -> None:
+        if self._pooled_client is not None and not self._pooled_client.is_closed:
+            await self._pooled_client.aclose()
+        self._pooled_client = None
+        self._pooled_loop_id = None
 
     def _strip_provider_prefix(self, model: str) -> str:
         prefix = f"{self.provider_id}/"

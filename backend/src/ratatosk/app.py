@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ from ratatosk.core.config import settings
 from ratatosk.core.idle_worker import IdleTrackingMiddleware, idle_worker
 from ratatosk.db.base import Base
 from ratatosk.db.models import SystemPrompt, User
+from ratatosk.db.prompts import invalidate_system_prompts_cache
 from ratatosk.db.seeds import create_admin_user, get_default_prompts
 from ratatosk.db.session import async_session_maker, engine, sync_schema_columns
 from ratatosk.endpoints.auth.router import router as auth_router
@@ -18,6 +20,10 @@ from ratatosk.endpoints.db_manipulation.router import router as db_router
 from ratatosk.endpoints.health.router import router as health_router
 from ratatosk.endpoints.modules.router import router as modules_router
 from ratatosk.endpoints.settings.router import router as settings_router
+from ratatosk.modules import module_registry
+from ratatosk.providers import provider
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -37,6 +43,7 @@ async def lifespan(app: FastAPI):
         if missing_defaults:
             session.add_all(missing_defaults)
             await session.commit()
+            invalidate_system_prompts_cache()
 
         result = await session.execute(
             select(User.id).where(User.is_admin == True).limit(1)
@@ -47,9 +54,21 @@ async def lifespan(app: FastAPI):
             )
             await session.commit()
 
+    if settings.secret_key == "change-me-secret-key":
+        logger.warning(
+            "Security warning: RATATOSK_SECRET_KEY is using its default value. "
+            "Set a strong random secret in production."
+        )
+    if settings.admin_password == "change-me":
+        logger.warning(
+            "Security warning: RATATOSK_ADMIN_PASSWORD is using its default value."
+        )
+
     idle_worker.start()
     yield
     await idle_worker.stop()
+    await provider.aclose()
+    await module_registry.aclose()
     await engine.dispose()
 
 

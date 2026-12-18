@@ -101,6 +101,16 @@ class RatatoskProvider(BaseProvider):
         self._ensure_providers_fresh()
         return len(self._subproviders) > 0
 
+    async def aclose(self) -> None:
+        """Close pooled HTTP clients across all active subproviders."""
+        for sub_p in self._subproviders:
+            close_fn = getattr(sub_p, "aclose", None)
+            if callable(close_fn):
+                try:
+                    await close_fn()
+                except Exception:  # noqa: BLE001
+                    logger.debug("Subprovider aclose error", exc_info=True)
+
     def get_subprovider(self, provider_id: str) -> BaseProvider | None:
         """Return an active subprovider by `provider_id` (or None if disabled/missing)."""
         self._ensure_providers_fresh()

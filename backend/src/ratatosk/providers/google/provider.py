@@ -372,11 +372,10 @@ class GoogleProvider(BaseProvider):
         self.provider_id = "google"
         self.display_name = "Gemini"
 
-        get_google_models_registry(
-            force_update=True
-        )  # Ensure the registry is fetched and cached
         self._client = None
         if self.is_available():
+            # Use local disk cache at startup instead of blocking import on GitHub HTTP
+            get_google_models_registry(force_update=False)
             self._client = genai.Client(api_key=settings.google_api_key)
 
     def _get_client(self) -> Any:

@@ -1,3 +1,4 @@
+import asyncio
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
@@ -176,86 +177,59 @@ class BaseProvider(ABC):
         active_tasks: list[str] | None = None,
         raw_attachments: list[dict[str, Any]] | None = None,
     ) -> dict:
-        """return the context of a conversation_id"""
-        context = {}
-
-        ## System prompts
-        context["System prompts"] = await get_final_system_prompts()
-        context["instant_context"] = await build_instant_context_block(
-            instant_context
-        )
-
+        """Build full chat turn context using parallelized DB waves and deduplicated in-flight embeddings."""
+        context: dict[str, Any] = {}
         effective_user_id = user_id
 
-        if conversation_id is not None:
-            ## Message history
+        async def _load_history() -> list:
+            if conversation_id is None:
+                return []
             match history_mode:
                 case EcoMode():
-                    context["history"] = await get_history_since_analysis(
-                        conversation_id
-                    )
+                    return await get_history_since_analysis(conversation_id)
                 case AutoMode():
-                    estimated_max_token = 1000
-                    context["history"] = await get_history_by_token(
-                        conversation_id, estimated_max_token
-                    )
+                    return await get_history_by_token(conversation_id, 1000)
                 case FullMode():
-                    context["history"] = await get_full_history(conversation_id)
+                    return await get_full_history(conversation_id)
                 case NoneMode():
-                    context["history"] = []
+                    return []
                 case FixedMode(n=limit):
-                    context["history"] = await get_history_by_number(
-                        conversation_id, limit
-                    )
+                    return await get_history_by_number(conversation_id, limit)
+            return []
 
-            ## AI notes & conversation title
-            conv = await Conversation.get_by_id(
+        async def _load_conv() -> dict[str, Any] | None:
+            if conversation_id is None:
+                return None
+            return await Conversation.get_by_id(
                 conversation_id, ["user_id", "title", "ai_notes"]
             )
-            if effective_user_id is None and conv:
-                effective_user_id = conv["user_id"]
-            context["conversation title"] = (
-                conv["title"] if conv else "New Conversation"
-            )
-            context["AI notes"] = (conv["ai_notes"] or "") if conv else ""
 
+        # Wave 1: independent base metadata & history in parallel
+        system_prompts, instant_block, history, conv = await asyncio.gather(
+            get_final_system_prompts(),
+            build_instant_context_block(instant_context),
+            _load_history(),
+            _load_conv(),
+        )
+        context["System prompts"] = system_prompts
+        context["instant_context"] = instant_block
+        context["history"] = history
+        if conv is not None:
+            if effective_user_id is None:
+                effective_user_id = conv["user_id"]
+            context["conversation title"] = conv["title"]
+            context["AI notes"] = conv["ai_notes"] or ""
         else:
-            context["history"] = []
             context["conversation title"] = "New Conversation"
             context["AI notes"] = ""
 
-        resolved_cmd = await resolve_slash_command(effective_user_id, query_text)
+        # Wave 1b: slash command expansion + user policy resolution in parallel
+        resolved_cmd, user_policy = await asyncio.gather(
+            resolve_slash_command(effective_user_id, query_text),
+            resolve_user_policy_by_id(effective_user_id, is_admin=is_admin),
+        )
         effective_query = (
             resolved_cmd.effective_user_text if resolved_cmd else query_text
-        )
-
-        embed_cache: dict[tuple[str, ...], tuple[list[list[float]], str]] = {}
-
-        async def _shared_embed_fn(
-            texts: Sequence[str],
-        ) -> tuple[list[list[float]], str]:
-            key = tuple(texts)
-            if key not in embed_cache:
-                embed_cache[key] = await embed_texts(
-                    texts,
-                    user_id=effective_user_id,
-                    conversation_id=conversation_id,
-                )
-            return embed_cache[key]
-
-        context["persona_context"] = await build_persona_context_block(
-            effective_user_id,
-            effective_query,
-            conversation_id=conversation_id,
-            embed_fn=_shared_embed_fn,
-        )
-        context["rules_context"] = await build_rules_context_block(
-            effective_user_id,
-            query_text=query_text,
-            active_tasks=active_tasks,
-            raw_attachments=raw_attachments,
-            conversation_id=conversation_id,
-            embed_fn=_shared_embed_fn,
         )
         context["command_context"] = (
             resolved_cmd.system_block if resolved_cmd else ""
@@ -264,26 +238,65 @@ class BaseProvider(ABC):
             resolved_cmd.effective_user_text if resolved_cmd else None
         )
 
-        user_policy = await resolve_user_policy_by_id(
-            effective_user_id, is_admin=is_admin
-        )
-        if user_policy.get("capabilities.use_rag"):
-            rag_block, rag_sources = await build_rag_context_block(
+        # Coalesce identical concurrent embedding requests across Persona / Rules / RAG
+        embed_inflight: dict[tuple[str, ...], asyncio.Task[tuple[list[list[float]], str]]] = {}
+
+        async def _shared_embed_fn(
+            texts: Sequence[str],
+        ) -> tuple[list[list[float]], str]:
+            key = tuple(texts)
+            task = embed_inflight.get(key)
+            if task is None:
+                task = asyncio.create_task(
+                    embed_texts(
+                        texts,
+                        user_id=effective_user_id,
+                        conversation_id=conversation_id,
+                    )
+                )
+                embed_inflight[key] = task
+            return await task
+
+        async def _load_rag() -> tuple[str, list[Any]]:
+            if not user_policy.get("capabilities.use_rag"):
+                return "", []
+            return await build_rag_context_block(
                 effective_user_id,
                 effective_query,
                 conversation_id=conversation_id,
                 embed_fn=_shared_embed_fn,
             )
-        else:
-            rag_block, rag_sources = "", []
+
+        async def _load_skills() -> str:
+            if not user_policy.get("capabilities.use_skills"):
+                return ""
+            return await build_skills_context_block(effective_user_id)
+
+        # Wave 2: persona, rules, RAG, and skills catalog all in parallel
+        persona_block, rules_block, (rag_block, rag_sources), skills_block = (
+            await asyncio.gather(
+                build_persona_context_block(
+                    effective_user_id,
+                    effective_query,
+                    conversation_id=conversation_id,
+                    embed_fn=_shared_embed_fn,
+                ),
+                build_rules_context_block(
+                    effective_user_id,
+                    query_text=query_text,
+                    active_tasks=active_tasks,
+                    raw_attachments=raw_attachments,
+                    conversation_id=conversation_id,
+                    embed_fn=_shared_embed_fn,
+                ),
+                _load_rag(),
+                _load_skills(),
+            )
+        )
+        context["persona_context"] = persona_block
+        context["rules_context"] = rules_block
         context["rag_context"] = rag_block
         context["rag_sources"] = rag_sources
-
-        if user_policy.get("capabilities.use_skills"):
-            context["skills_context"] = await build_skills_context_block(
-                effective_user_id
-            )
-        else:
-            context["skills_context"] = ""
+        context["skills_context"] = skills_block
 
         return context

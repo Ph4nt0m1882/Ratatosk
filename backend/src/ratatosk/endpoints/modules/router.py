@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
 from ratatosk.core.policies import resolve_user_policy
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import encrypt_secret, get_current_user
 from ratatosk.db.models import RatatoskModule, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.modules import module_registry, redact_credentials
@@ -309,7 +309,7 @@ async def update_module_instance_endpoint(
                 if v in (None, ""):
                     merged_creds.pop(k, None)
                 else:
-                    merged_creds[str(k)] = v
+                    merged_creds[str(k)] = encrypt_secret(str(v))
             row.credentials = merged_creds
         row.updated_at = datetime.now(UTC)
         await session.commit()

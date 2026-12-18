@@ -6,14 +6,23 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from ratatosk.core.config import settings
 
-engine = create_async_engine(settings.resolved_database_url, echo=settings.debug)
+_db_url = settings.resolved_database_url
+_is_sqlite = _db_url.startswith("sqlite")
 
-if settings.resolved_database_url.startswith("sqlite"):
+_engine_kwargs: dict = {"echo": settings.debug, "pool_pre_ping": True}
+if not _is_sqlite:
+    _engine_kwargs["pool_recycle"] = 1800
+
+engine = create_async_engine(_db_url, **_engine_kwargs)
+
+if _is_sqlite:
 
     @event.listens_for(engine.sync_engine, "connect")
-    def _enable_sqlite_fk(dbapi_connection, _connection_record) -> None:
+    def _enable_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
 
 

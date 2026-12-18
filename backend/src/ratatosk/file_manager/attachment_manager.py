@@ -26,6 +26,9 @@ class DestPaths(StrEnum):
     SKILLS = "skills"
 
 
+_INITIALIZED_STORAGE_ROOTS: set[Path] = set()
+
+
 class FileStorageManager:
     def __init__(
         self,
@@ -39,9 +42,11 @@ class FileStorageManager:
         self.digest_size = digest_size
         self.chunk_size = chunk_size
 
-        self.root.mkdir(parents=True, exist_ok=True)
-        for sub in DestPaths:
-            (self.root / sub).mkdir(parents=True, exist_ok=True)
+        if self.root not in _INITIALIZED_STORAGE_ROOTS or not self.root.exists():
+            self.root.mkdir(parents=True, exist_ok=True)
+            for sub in DestPaths:
+                (self.root / sub).mkdir(parents=True, exist_ok=True)
+            _INITIALIZED_STORAGE_ROOTS.add(self.root)
 
     def _new_hasher(self):
         if self.algorithm in ("blake2b", "blake2s"):

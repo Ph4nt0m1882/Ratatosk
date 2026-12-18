@@ -1,7 +1,35 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Generic, TypeVar
+
+from pydantic import BaseModel
+
+TModel = TypeVar("TModel", bound=BaseModel)
+
+
+@dataclass(slots=True)
+class EmbeddingResult:
+    """Standardized embedding response returned by any Ratatosk provider."""
+
+    vectors: list[list[float]]
+    model: str
+    provider: str
+    input_tokens: int = 0
+    cost_usd: float | None = None
+
+
+@dataclass(slots=True)
+class StructuredGenerationResult(Generic[TModel]):
+    """Standardized structured-JSON response returned by any Ratatosk provider."""
+
+    parsed: TModel
+    model: str
+    provider: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    thoughts_tokens: int = 0
+    cost_usd: float | None = None
 
 from ratatosk.core.policies import resolve_user_policy_by_id
 from ratatosk.db import get_final_system_prompts
@@ -76,6 +104,8 @@ type SearchMode = NoSearchMode | StandardSearchMode | FullSearchMode
 class BaseProvider(ABC):
     provider_id: str  # e.g., "openai", "anthropic", "google"
     display_name: str  # e.g., "OpenAI", "Anthropic", "Google"
+    supports_embeddings: bool = False
+    supports_structured_output: bool = False
 
     @abstractmethod
     def is_available(self) -> bool:
@@ -107,6 +137,33 @@ class BaseProvider(ABC):
         self, model: str, token: int, is_input: bool = True
     ) -> float:
         """return the cost of a message in usd"""
+
+    async def embed_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        model: str | None = None,
+        output_dimensionality: int = 768,
+    ) -> EmbeddingResult:
+        """Embed one or more strings into L2-normalized vectors (optional provider capability)."""
+        raise NotImplementedError(
+            f"Provider '{getattr(self, 'provider_id', self.__class__.__name__)}' does not support embeddings."
+        )
+
+    async def generate_structured(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+    ) -> StructuredGenerationResult[TModel]:
+        """Generate a validated Pydantic JSON object (optional provider capability)."""
+        raise NotImplementedError(
+            f"Provider '{getattr(self, 'provider_id', self.__class__.__name__)}' does not support structured output."
+        )
 
     async def generate_context(
         self,

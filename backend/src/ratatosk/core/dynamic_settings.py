@@ -116,6 +116,9 @@ class DynamicSettingsData(BaseModel):
     # Background inspector models (up to 3 ordered model IDs; empty = auto 3 cheapest paid models)
     inspector_models: list[str] = Field(default_factory=list, max_length=3)
 
+    # Embedding models (up to 3 ordered model IDs; empty = auto across active providers + local fallback)
+    embedding_models: list[str] = Field(default_factory=list, max_length=3)
+
     # OpenAI-compatible provider endpoints (self-hosted vLLM/Ollama/llama.cpp or cloud)
     openai_compatible_providers: list[OpenAICompatibleProviderConfig] = Field(
         default_factory=list
@@ -132,7 +135,7 @@ class DynamicSettingsData(BaseModel):
     def _normalize_currency(cls, v: str) -> str:
         return v.strip().upper()
 
-    @field_validator("inspector_models")
+    @field_validator("inspector_models", "embedding_models")
     @classmethod
     def _normalize_inspector_models(cls, v: list[str]) -> list[str]:
         seen: set[str] = set()
@@ -163,6 +166,7 @@ class DynamicSettingsUpdate(BaseModel):
     access_token_expire_minutes: int | None = Field(default=None, gt=0)
     refresh_token_expire_days: int | None = Field(default=None, gt=0)
     inspector_models: list[str] | None = None
+    embedding_models: list[str] | None = None
     openai_compatible_providers: list[OpenAICompatibleProviderConfig] | None = None
     keep_generated_attachments: bool | None = None
     attachment_retention_days_on_delete: int | None = Field(default=None, ge=0)
@@ -174,7 +178,7 @@ class DynamicSettingsUpdate(BaseModel):
     def _normalize_currency(cls, v: str | None) -> str | None:
         return v.strip().upper() if v is not None else None
 
-    @field_validator("inspector_models")
+    @field_validator("inspector_models", "embedding_models")
     @classmethod
     def _normalize_inspector_models(cls, v: list[str] | None) -> list[str] | None:
         if v is None:
@@ -257,6 +261,10 @@ class DynamicSettingsManager:
     @property
     def inspector_models(self) -> list[str]:
         return list(self._data.inspector_models)
+
+    @property
+    def embedding_models(self) -> list[str]:
+        return list(self._data.embedding_models)
 
     @property
     def keep_generated_attachments(self) -> bool:

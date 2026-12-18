@@ -1,4 +1,5 @@
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from ratatosk.core.config import settings
@@ -9,18 +10,34 @@ from ratatosk.core.dynamic_settings import (
 )
 from ratatosk.providers.google import GoogleProvider
 from ratatosk.providers.instant_context import InstantContext
+from ratatosk.providers.local_fallback import (
+    LOCAL_EMBEDDING_MODEL_ID,
+    LOCAL_INSPECTOR_MODEL_ID,
+    embed_texts_local,
+    run_local_heuristic_inspector,
+)
 from ratatosk.providers.openai_compatible import OpenAICompatibleProvider
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
+    EmbeddingResult,
     HistoryMode,
     SearchMode,
     StandardSearchMode,
+    StructuredGenerationResult,
+    TModel,
 )
 from ratatosk.providers.schemas import ModelInfo, StreamEvent
 
+logger = logging.getLogger(__name__)
+
+_DEPRECATED_INSPECTOR_PREFIXES = ("gemini-2.5-", "gemini-2.0-", "gemini-1.5-")
+
 
 class RatatoskProvider(BaseProvider):
+    supports_embeddings = True
+    supports_structured_output = True
+
     def __init__(self):
         self.provider_id = "ratatosk"
         self.display_name = "Ratatosk"
@@ -57,10 +74,12 @@ class RatatoskProvider(BaseProvider):
     def _compute_signature(
         self, configs: list[OpenAICompatibleProviderConfig]
     ) -> str:
-        return "|".join(
+        google_sig = f"google:{bool(settings.google_api_key)}"
+        oai_sig = "|".join(
             f"{c.id}:{c.base_url}:{c.enabled}:{c.engine_type}:{c.supports_tools}:{c.supports_vision}:{bool(c.api_key)}:{c.input_price_per_1m}:{c.output_price_per_1m}"
             for c in configs
         )
+        return f"{google_sig}||{oai_sig}"
 
     def reload_providers(self) -> None:
         """Rebuild active subproviders from static (.env) and dynamic settings."""
@@ -246,3 +265,319 @@ class RatatoskProvider(BaseProvider):
                 f"Model '{model}' unknown or no available provider to handle it."
             )
         return target_provider, model
+
+    # ==================== MULTI-PROVIDER EMBEDDINGS ROUTING ====================
+
+    @staticmethod
+    def builtin_embedding_model_entry() -> dict[str, Any]:
+        return {
+            "id": LOCAL_EMBEDDING_MODEL_ID,
+            "display_name": "Ratatosk Built-in Local Embedder (offline)",
+            "provider": "ratatosk",
+            "input_price_per_1m": 0.0,
+            "is_free": True,
+            "is_builtin": True,
+        }
+
+    @staticmethod
+    def builtin_inspector_model_entry() -> dict[str, Any]:
+        return {
+            "id": LOCAL_INSPECTOR_MODEL_ID,
+            "display_name": "Ratatosk Built-in Local Inspector (offline heuristic)",
+            "provider": "ratatosk",
+            "input_price_per_1m": 0.0,
+            "output_price_per_1m": 0.0,
+            "is_free": True,
+            "is_builtin": True,
+        }
+
+    async def list_embedding_models(
+        self, *, force_update: bool = False
+    ) -> list[dict[str, Any]]:
+        """Discover embedding models across all active subproviders + Ratatosk built-in fallback."""
+        self._ensure_providers_fresh()
+        sortable: list[tuple[int, int, int, str, dict[str, Any]]] = []
+
+        for sub_p in self._subproviders:
+            if not sub_p.supports_embeddings or not sub_p.is_available():
+                continue
+            try:
+                raw_models = await sub_p.list_models(force_update=force_update)
+            except TypeError:
+                raw_models = await sub_p.list_models()
+            except Exception:  # noqa: BLE001
+                continue
+
+            entries = (
+                list(raw_models.values())
+                if isinstance(raw_models, dict)
+                else list(raw_models or [])
+            )
+            all_ids = {str(e.get("id") or "") for e in entries if isinstance(e, dict)}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                m_id = str(entry.get("id") or "").strip()
+                if not m_id or "embeddings" not in (entry.get("tasks") or []):
+                    continue
+                if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
+                    continue
+
+                pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
+                in_p = pricing.get("input_per_1m")
+                f_in = float(in_p) if in_p is not None else 0.0
+                rec_prio = 0 if entry.get("is_recommended") else 1
+                rank = int(entry.get("rank", 999))
+                info = {
+                    "id": m_id,
+                    "display_name": str(entry.get("display_name") or m_id),
+                    "provider": sub_p.provider_id,
+                    "input_price_per_1m": f_in if in_p is not None else None,
+                    "is_free": f_in <= 0.0,
+                    "is_builtin": False,
+                }
+                sortable.append((0, rec_prio, rank, m_id, info))
+                self._models_cache[m_id] = sub_p
+
+        sortable.sort(key=lambda item: item[:4])
+        results = [item[4] for item in sortable]
+        results.append(self.builtin_embedding_model_entry())
+        return results
+
+    async def embed_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        model: str | None = None,
+        output_dimensionality: int = 768,
+        allow_local_fallback: bool = True,
+        client: Any = None,
+    ) -> EmbeddingResult:
+        """Route embeddings across configured/active subproviders with built-in offline fallback."""
+        self._ensure_providers_fresh()
+        cleaned = [str(t or "").strip() or " " for t in texts]
+
+        # Backwards-compatible fast path when a caller explicitly injects a Google client
+        if client is not None:
+            return await self._google_provider.embed_texts(
+                cleaned,
+                model=model,
+                output_dimensionality=output_dimensionality,
+                client=client,
+            )
+
+        candidates: list[str] = []
+        if model:
+            candidates.append(model.strip())
+        else:
+            for cfg_m in dynamic_settings.embedding_models:
+                if cfg_m and cfg_m not in candidates:
+                    candidates.append(cfg_m)
+            discovered = await self.list_embedding_models(force_update=False)
+            for item in discovered:
+                m_id = str(item["id"])
+                if m_id not in candidates:
+                    candidates.append(m_id)
+
+        if allow_local_fallback and LOCAL_EMBEDDING_MODEL_ID not in candidates:
+            candidates.append(LOCAL_EMBEDDING_MODEL_ID)
+
+        if not cleaned:
+            first_model = candidates[0] if candidates else LOCAL_EMBEDDING_MODEL_ID
+            first_provider = (
+                "ratatosk"
+                if first_model == LOCAL_EMBEDDING_MODEL_ID
+                else (first_model.split("/", 1)[0] if "/" in first_model else "google")
+            )
+            return EmbeddingResult(
+                vectors=[],
+                model=first_model,
+                provider=first_provider,
+                input_tokens=0,
+                cost_usd=0.0,
+            )
+
+        last_err: Exception | None = None
+        for cand in candidates:
+            if cand == LOCAL_EMBEDDING_MODEL_ID:
+                if not allow_local_fallback and model != LOCAL_EMBEDDING_MODEL_ID:
+                    continue
+                vecs, local_model = embed_texts_local(
+                    cleaned, output_dimensionality=output_dimensionality
+                )
+                return EmbeddingResult(
+                    vectors=vecs,
+                    model=local_model,
+                    provider="ratatosk",
+                    input_tokens=0,
+                    cost_usd=0.0,
+                )
+
+            try:
+                sub_p, clean_model = await self._get_provider_for_model(cand)
+                if not sub_p.supports_embeddings or not sub_p.is_available():
+                    continue
+                return await sub_p.embed_texts(
+                    cleaned,
+                    model=clean_model,
+                    output_dimensionality=output_dimensionality,
+                )
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                logger.debug(
+                    "Embedding candidate '%s' failed, trying next provider: %s",
+                    cand,
+                    exc,
+                )
+                continue
+
+        raise RuntimeError(f"All embedding providers failed: {last_err}")
+
+    # ==================== MULTI-PROVIDER STRUCTURED OUTPUT / INSPECTOR ROUTING ====================
+
+    async def list_structured_models(
+        self, *, force_update: bool = False
+    ) -> list[dict[str, Any]]:
+        """List eligible structured-output text-generation models across all active providers + built-in fallback."""
+        self._ensure_providers_fresh()
+        sortable: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
+
+        for sub_p in self._subproviders:
+            if not sub_p.supports_structured_output or not sub_p.is_available():
+                continue
+            try:
+                raw_models = await sub_p.list_models(force_update=force_update)
+            except TypeError:
+                raw_models = await sub_p.list_models()
+            except Exception:  # noqa: BLE001
+                continue
+
+            entries = (
+                list(raw_models.values())
+                if isinstance(raw_models, dict)
+                else list(raw_models or [])
+            )
+            all_ids = {str(e.get("id") or "") for e in entries if isinstance(e, dict)}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                m_id = str(entry.get("id") or "").strip()
+                if not m_id:
+                    continue
+                if sub_p.provider_id == "google":
+                    if m_id.startswith(_DEPRECATED_INSPECTOR_PREFIXES):
+                        continue
+                    if entry.get("tier") in ("legacy", "specialized"):
+                        continue
+                    if not entry.get("features", {}).get("structured_outputs", True):
+                        continue
+                    if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
+                        continue
+                    if m_id.endswith("-latest"):
+                        continue
+                tasks = entry.get("tasks") or []
+                if "text-generation" not in tasks:
+                    continue
+
+                pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
+                in_p = pricing.get("input_per_1m")
+                out_p = pricing.get("output_per_1m")
+                if sub_p.provider_id == "google" and in_p is None and out_p is None:
+                    continue
+                f_in = float(in_p or 0.0)
+                f_out = float(out_p or 0.0)
+                combined_cost = round(f_in + f_out, 6)
+                is_free = combined_cost <= 0.0
+
+                # Group 0: cheapest paid external models first; Group 1: free / self-hosted external models
+                price_group = 1 if is_free else 0
+                rec_prio = 0 if entry.get("is_recommended") else 1
+                rank = int(entry.get("rank", 999))
+                info = {
+                    "id": m_id,
+                    "display_name": str(entry.get("display_name") or m_id),
+                    "provider": sub_p.provider_id,
+                    "input_price_per_1m": f_in,
+                    "output_price_per_1m": f_out,
+                    "is_free": is_free,
+                    "is_builtin": False,
+                }
+                sortable.append((price_group, combined_cost, rec_prio, rank, m_id, info))
+                self._models_cache[m_id] = sub_p
+
+        sortable.sort(key=lambda item: item[:5])
+        results = [item[5] for item in sortable]
+        results.append(self.builtin_inspector_model_entry())
+        return results
+
+    async def generate_structured(
+        self,
+        *,
+        model: str | None = None,
+        models: Sequence[str] | None = None,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        allow_local_fallback: bool = True,
+    ) -> StructuredGenerationResult[TModel]:
+        """Route structured JSON generation across subproviders with built-in local heuristic fallback."""
+        self._ensure_providers_fresh()
+        candidates: list[str] = []
+        if model:
+            candidates.append(model.strip())
+        if models:
+            for m in models:
+                if m and m not in candidates:
+                    candidates.append(m)
+        if not candidates:
+            discovered = await self.list_structured_models(force_update=False)
+            candidates = [str(item["id"]) for item in discovered]
+
+        if allow_local_fallback and LOCAL_INSPECTOR_MODEL_ID not in candidates:
+            candidates.append(LOCAL_INSPECTOR_MODEL_ID)
+
+        last_err: Exception | None = None
+        for cand in candidates:
+            if cand == LOCAL_INSPECTOR_MODEL_ID:
+                if not allow_local_fallback and model != LOCAL_INSPECTOR_MODEL_ID:
+                    continue
+                try:
+                    raw_dict = run_local_heuristic_inspector(user_prompt)
+                    parsed = response_schema.model_validate(raw_dict)
+                    return StructuredGenerationResult(
+                        parsed=parsed,
+                        model=LOCAL_INSPECTOR_MODEL_ID,
+                        provider="ratatosk",
+                        input_tokens=0,
+                        output_tokens=0,
+                        thoughts_tokens=0,
+                        cost_usd=0.0,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    last_err = exc
+                    continue
+
+            try:
+                sub_p, clean_model = await self._get_provider_for_model(cand)
+                if not sub_p.supports_structured_output or not sub_p.is_available():
+                    continue
+                return await sub_p.generate_structured(
+                    model=clean_model,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    response_schema=response_schema,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                )
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                logger.debug(
+                    "Structured generation candidate '%s' failed, trying next provider: %s",
+                    cand,
+                    exc,
+                )
+                continue
+
+        raise RuntimeError(f"All structured-output providers failed: {last_err}")

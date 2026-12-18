@@ -3,7 +3,8 @@ import base64
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -25,9 +26,12 @@ from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
+    EmbeddingResult,
     HistoryMode,
     SearchMode,
     StandardSearchMode,
+    StructuredGenerationResult,
+    TModel,
 )
 from ratatosk.providers.schemas import (
     AttachmentEvent,
@@ -475,6 +479,9 @@ class OpenAICompatibleProvider(BaseProvider):
     Serves as the common foundation for vLLM, Ollama, llama.cpp (`llama-server`),
     LM Studio, OpenRouter, OpenAI, Groq, Mistral, etc.
     """
+
+    supports_embeddings = True
+    supports_structured_output = True
 
     def __init__(
         self,
@@ -1348,3 +1355,232 @@ class OpenAICompatibleProvider(BaseProvider):
         if usd <= 0.0:
             return 0.0
         return currency_manager.auto_convert(usd)
+
+    @staticmethod
+    def _extract_json_object_text(raw: str) -> str:
+        """Strip `<think>...</think>` blocks and Markdown code fences around JSON payloads."""
+        text = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.DOTALL).strip()
+        fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
+        if fence:
+            text = fence.group(1).strip()
+        if not text.startswith("{"):
+            first = text.find("{")
+            last = text.rfind("}")
+            if first != -1 and last != -1 and last > first:
+                text = text[first : last + 1]
+        return text
+
+    async def embed_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        model: str | None = None,
+        output_dimensionality: int = 768,
+    ) -> EmbeddingResult:
+        from ratatosk.providers.embeddings import normalize_vector
+
+        cleaned = [str(t or "").strip() or " " for t in texts]
+        remote_model = self._strip_provider_prefix(model) if model else ""
+        if not remote_model:
+            catalog = await self.list_models(force_update=False)
+            for m in catalog.values():
+                if "embeddings" in (m.get("tasks") or []):
+                    remote_model = str(m.get("remote_id") or self._strip_provider_prefix(m["id"]))
+                    break
+        if not remote_model:
+            raise ValueError(
+                f"OpenAI-compatible provider '{self.provider_id}' exposes no embedding models."
+            )
+
+        namespaced_model = f"{self.provider_id}/{remote_model}"
+        if not cleaned:
+            return EmbeddingResult(
+                vectors=[],
+                model=namespaced_model,
+                provider=self.provider_id,
+                input_tokens=0,
+                cost_usd=0.0,
+            )
+
+        endpoint = build_openai_endpoint(self.config.base_url, "embeddings")
+        headers = _build_request_headers(
+            api_key=self.config.api_key,
+            extra_headers=self.config.extra_headers,
+        )
+        headers["Content-Type"] = "application/json"
+
+        payload_with_dim: dict[str, Any] = {
+            "model": remote_model,
+            "input": cleaned,
+            "dimensions": output_dimensionality,
+        }
+        payload_no_dim: dict[str, Any] = {
+            "model": remote_model,
+            "input": cleaned,
+        }
+
+        client, owns_client = self._make_client(timeout_seconds=30.0)
+        try:
+            resp = await client.post(endpoint, headers=headers, json=payload_with_dim)
+            if resp.status_code in (400, 422):
+                # Some self-hosted engines (Ollama / llama.cpp / older vLLM) reject `dimensions`
+                resp = await client.post(endpoint, headers=headers, json=payload_no_dim)
+            resp.raise_for_status()
+            data = resp.json()
+        finally:
+            if owns_client:
+                await client.aclose()
+
+        raw_items = data.get("data") or []
+        if isinstance(raw_items, list):
+            raw_items = sorted(
+                raw_items, key=lambda item: int(item.get("index", 0)) if isinstance(item, dict) else 0
+            )
+        vectors = [
+            normalize_vector(item.get("embedding") or [])
+            for item in raw_items
+            if isinstance(item, dict)
+        ]
+        if len(vectors) != len(cleaned) or not all(vectors):
+            raise RuntimeError(
+                f"Provider '{self.provider_id}' returned incomplete embeddings ({len(vectors)}/{len(cleaned)})."
+            )
+
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        in_toks = int(
+            usage.get("prompt_tokens")
+            or usage.get("total_tokens")
+            or max(1, sum(len(t) for t in cleaned) // 4)
+        )
+        cost_usd = await self.calcul_price_usd(namespaced_model, in_toks, is_input=True)
+        return EmbeddingResult(
+            vectors=vectors,
+            model=namespaced_model,
+            provider=self.provider_id,
+            input_tokens=in_toks,
+            cost_usd=cost_usd,
+        )
+
+    async def generate_structured(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+    ) -> StructuredGenerationResult[TModel]:
+        remote_model = self._strip_provider_prefix(model)
+        namespaced_model = f"{self.provider_id}/{remote_model}"
+        schema = response_schema.model_json_schema()
+
+        endpoint = build_openai_endpoint(self.config.base_url, "chat/completions")
+        headers = _build_request_headers(
+            api_key=self.config.api_key,
+            extra_headers=self.config.extra_headers,
+        )
+        headers["Content-Type"] = "application/json"
+
+        schema_instruction = (
+            f"{system_prompt}\n\n"
+            "Return ONLY a single valid JSON object matching this exact JSON Schema "
+            "(no markdown fences, no commentary):\n"
+            f"{json.dumps(schema, ensure_ascii=False)}"
+        )
+
+        attempts: list[dict[str, Any]] = [
+            {
+                "model": remote_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": temperature,
+                "max_tokens": max_output_tokens,
+                "stream": False,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": response_schema.__name__,
+                        "schema": schema,
+                        "strict": False,
+                    },
+                },
+            },
+            {
+                "model": remote_model,
+                "messages": [
+                    {"role": "system", "content": schema_instruction},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": temperature,
+                "max_tokens": max_output_tokens,
+                "stream": False,
+                "response_format": {"type": "json_object"},
+            },
+            {
+                "model": remote_model,
+                "messages": [
+                    {"role": "system", "content": schema_instruction},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": temperature,
+                "max_tokens": max_output_tokens,
+                "stream": False,
+            },
+        ]
+
+        data: dict[str, Any] | None = None
+        last_err: Exception | None = None
+        client, owns_client = self._make_client(timeout_seconds=60.0)
+        try:
+            for idx, body in enumerate(attempts):
+                try:
+                    resp = await client.post(endpoint, headers=headers, json=body)
+                    if resp.status_code in (400, 422) and idx < len(attempts) - 1:
+                        continue
+                    resp.raise_for_status()
+                    data = resp.json()
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_err = exc
+                    if idx == len(attempts) - 1:
+                        raise
+        finally:
+            if owns_client:
+                await client.aclose()
+
+        if not data:
+            raise RuntimeError(
+                f"Structured generation failed on '{namespaced_model}': {last_err}"
+            )
+
+        choices = data.get("choices") or []
+        msg = choices[0].get("message", {}) if choices and isinstance(choices[0], dict) else {}
+        raw_content = str(msg.get("content") or "").strip()
+        if not raw_content:
+            raise RuntimeError(
+                f"OpenAI-compatible model '{namespaced_model}' returned empty structured content."
+            )
+
+        clean_json = self._extract_json_object_text(raw_content)
+        parsed = response_schema.model_validate_json(clean_json)
+
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        in_toks = int(usage.get("prompt_tokens") or 0)
+        out_toks = int(usage.get("completion_tokens") or 0)
+        th_toks = int(
+            (usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0
+        )
+        in_usd = await self.calcul_price_usd(namespaced_model, in_toks, is_input=True)
+        out_usd = await self.calcul_price_usd(namespaced_model, out_toks, is_input=False)
+        return StructuredGenerationResult(
+            parsed=parsed,
+            model=namespaced_model,
+            provider=self.provider_id,
+            input_tokens=in_toks,
+            output_tokens=out_toks,
+            thoughts_tokens=th_toks,
+            cost_usd=round(in_usd + out_usd, 8),
+        )

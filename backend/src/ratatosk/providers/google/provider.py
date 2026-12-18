@@ -2,12 +2,13 @@ import asyncio
 import base64
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 from google import genai
+from google.genai import types
 from sqlalchemy import select
 
 from ratatosk.core.config import settings
@@ -23,11 +24,14 @@ from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     BaseProvider,
     EcoMode,
+    EmbeddingResult,
     FullSearchMode,
     HistoryMode,
     NoSearchMode,
     SearchMode,
     StandardSearchMode,
+    StructuredGenerationResult,
+    TModel,
 )
 from ratatosk.providers.schemas import (
     AttachmentEvent,
@@ -361,6 +365,9 @@ async def _build_google_attachment_parts(
 
 
 class GoogleProvider(BaseProvider):
+    supports_embeddings = True
+    supports_structured_output = True
+
     def __init__(self):
         self.provider_id = "google"
         self.display_name = "Gemini"
@@ -371,6 +378,13 @@ class GoogleProvider(BaseProvider):
         self._client = None
         if self.is_available():
             self._client = genai.Client(api_key=settings.google_api_key)
+
+    def _get_client(self) -> Any:
+        if not settings.google_api_key:
+            raise RuntimeError("Google API key is not configured.")
+        if self._client is None:
+            self._client = genai.Client(api_key=settings.google_api_key)
+        return self._client
 
     def is_available(self) -> bool:
         return bool(settings.google_api_key)
@@ -1145,3 +1159,146 @@ class GoogleProvider(BaseProvider):
         total_cost = (rate / 1_000_000) * token
 
         return currency_manager.auto_convert(total_cost)
+
+    def _list_google_embedding_candidates(self) -> list[str]:
+        fallback = ("gemini-embedding-2", "gemini-embedding-001")
+        try:
+            registry = get_google_models_registry(force_update=False)
+            raw_models = registry.get("models", {}) if isinstance(registry, dict) else {}
+            entries = (
+                [v for v in raw_models.values() if isinstance(v, dict)]
+                if isinstance(raw_models, dict)
+                else []
+            )
+            all_ids = {str(e.get("id") or "") for e in entries}
+            candidates: list[tuple[int, int, str]] = []
+            for entry in entries:
+                m_id = str(entry.get("id") or "").strip()
+                if not m_id or "embeddings" not in (entry.get("tasks") or []):
+                    continue
+                if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
+                    continue
+                rec_prio = 0 if entry.get("is_recommended") else 1
+                rank = int(entry.get("rank", 999))
+                candidates.append((rec_prio, rank, m_id))
+            candidates.sort()
+            ordered = [m_id for _, _, m_id in candidates]
+            for fb in fallback:
+                if fb not in ordered:
+                    ordered.append(fb)
+            return ordered
+        except Exception:  # noqa: BLE001
+            return list(fallback)
+
+    async def embed_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        model: str | None = None,
+        output_dimensionality: int = 768,
+        client: Any = None,
+    ) -> EmbeddingResult:
+        from ratatosk.providers.embeddings import normalize_vector
+
+        cleaned = [str(t or "").strip() or " " for t in texts]
+        active_client = client if client is not None else self._get_client()
+        candidates = (
+            [model.removeprefix("google/")]
+            if model
+            else await asyncio.to_thread(self._list_google_embedding_candidates)
+        )
+        if not cleaned:
+            return EmbeddingResult(
+                vectors=[],
+                model=candidates[0] if candidates else "gemini-embedding-2",
+                provider=self.provider_id,
+                input_tokens=0,
+            )
+
+        last_err: Exception | None = None
+        for model_id in candidates:
+            try:
+                content_items = [
+                    types.Content(parts=[types.Part.from_text(text=t)])
+                    for t in cleaned
+                ]
+                response = await active_client.aio.models.embed_content(
+                    model=model_id,
+                    contents=content_items,
+                    config=types.EmbedContentConfig(
+                        output_dimensionality=output_dimensionality
+                    ),
+                )
+                raw_embeddings = getattr(response, "embeddings", None) or []
+                vectors = [
+                    normalize_vector(getattr(emb, "values", None) or [])
+                    for emb in raw_embeddings
+                ]
+                if len(vectors) == len(cleaned) and all(vectors):
+                    meta = getattr(response, "metadata", None)
+                    billable_chars = (
+                        getattr(meta, "billable_character_count", None)
+                        if meta
+                        else None
+                    )
+                    est_tokens = (
+                        max(1, int(billable_chars) // 4)
+                        if billable_chars
+                        else max(1, sum(len(t) for t in cleaned) // 4)
+                    )
+                    return EmbeddingResult(
+                        vectors=vectors,
+                        model=model_id,
+                        provider=self.provider_id,
+                        input_tokens=est_tokens,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                continue
+        raise RuntimeError(f"Google embedding failed: {last_err}")
+
+    async def generate_structured(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+    ) -> StructuredGenerationResult[TModel]:
+        active_client = self._get_client()
+        clean_model = model.removeprefix("google/")
+        schema = response_schema.model_json_schema()
+        response = await active_client.aio.models.generate_content(
+            model=clean_model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                response_mime_type="application/json",
+                response_json_schema=schema,
+            ),
+        )
+        raw_text = (getattr(response, "text", None) or "").strip()
+        if not raw_text:
+            raise RuntimeError(
+                f"Google model '{clean_model}' returned empty structured response."
+            )
+        parsed = response_schema.model_validate_json(raw_text)
+        usage = getattr(response, "usage_metadata", None)
+        in_toks = int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
+        out_toks = (
+            int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
+        )
+        th_toks = int(getattr(usage, "thoughts_token_count", 0) or 0) if usage else 0
+        resolved_model = str(getattr(response, "model_version", None) or clean_model)
+        return StructuredGenerationResult(
+            parsed=parsed,
+            model=resolved_model,
+            provider=self.provider_id,
+            input_tokens=in_toks,
+            output_tokens=out_toks,
+            thoughts_tokens=th_toks,
+        )

@@ -1,17 +1,28 @@
-import asyncio
+"""Provider-agnostic embeddings facade delegating to `RatatoskProvider` + built-in local fallback.
+
+Automatically routes embedding calls to configured/active providers (Google, OpenAI,
+OpenRouter, Ollama, vLLM, llama.cpp, etc.) and falls back seamlessly to Ratatosk's
+zero-dependency `ratatosk/local-embed-v1` offline embedder when no external provider
+supports embeddings or credentials are unavailable.
+"""
+
+from __future__ import annotations
+
 import math
 from collections.abc import Sequence
 from typing import Any
 
-from google import genai
-from google.genai import types
-
-from ratatosk.core.config import settings
+from ratatosk.core.dynamic_settings import dynamic_settings
 from ratatosk.db.models import Persona
 from ratatosk.db.usage import record_usage_log
+from ratatosk.providers.local_fallback import LOCAL_EMBEDDING_MODEL_ID
 
 DEFAULT_EMBEDDING_DIM = 768
-FALLBACK_EMBEDDING_MODELS = ("gemini-embedding-2", "gemini-embedding-001")
+FALLBACK_EMBEDDING_MODELS = (
+    "gemini-embedding-2",
+    "gemini-embedding-001",
+    LOCAL_EMBEDDING_MODEL_ID,
+)
 
 
 def normalize_vector(vec: Sequence[float]) -> list[float]:
@@ -23,7 +34,9 @@ def normalize_vector(vec: Sequence[float]) -> list[float]:
     return [round(float(x) * inv_norm, 7) for x in vec]
 
 
-def cosine_similarity(vec_a: Sequence[float] | None, vec_b: Sequence[float] | None) -> float:
+def cosine_similarity(
+    vec_a: Sequence[float] | None, vec_b: Sequence[float] | None
+) -> float:
     """Compute cosine similarity between two equal-length float vectors."""
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
@@ -41,106 +54,85 @@ def cosine_similarity(vec_a: Sequence[float] | None, vec_b: Sequence[float] | No
     return dot / math.sqrt(norm_a * norm_b)
 
 
+async def list_eligible_embedding_models(
+    *, force_update: bool = False
+) -> list[dict[str, Any]]:
+    """List embedding models across all active Ratatosk providers + built-in local fallback."""
+    from ratatosk.providers import provider
+
+    return await provider.list_embedding_models(force_update=force_update)
+
+
 def resolve_embedding_model_candidates() -> list[str]:
-    """Resolve ordered embedding model IDs from the cached Google models registry."""
+    """Synchronously resolve ordered embedding model IDs (admin config + cached providers + local fallback)."""
+    ordered: list[str] = []
+    for m_id in dynamic_settings.embedding_models:
+        if m_id and m_id not in ordered:
+            ordered.append(m_id)
+
     try:
-        from ratatosk.providers.google.provider import get_google_models_registry
+        from ratatosk.providers import provider
 
-        registry = get_google_models_registry(force_update=False)
-        raw_models = registry.get("models", {}) if isinstance(registry, dict) else {}
-        entries = (
-            [v for v in raw_models.values() if isinstance(v, dict)]
-            if isinstance(raw_models, dict)
-            else []
-        )
-        all_ids = {str(e.get("id") or "") for e in entries}
-        candidates: list[tuple[int, int, str]] = []
-        for entry in entries:
-            m_id = str(entry.get("id") or "").strip()
-            if not m_id or "embeddings" not in (entry.get("tasks") or []):
+        provider._ensure_providers_fresh()
+        for sub_p in provider._subproviders:
+            if not sub_p.supports_embeddings or not sub_p.is_available():
                 continue
-            if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
-                continue
-            rec_prio = 0 if entry.get("is_recommended") else 1
-            rank = int(entry.get("rank", 999))
-            candidates.append((rec_prio, rank, m_id))
-
-        candidates.sort()
-        ordered = [m_id for _, _, m_id in candidates]
-        for fb in FALLBACK_EMBEDDING_MODELS:
-            if fb not in ordered:
-                ordered.append(fb)
-        return ordered
+            if sub_p.provider_id == "google" and hasattr(
+                sub_p, "_list_google_embedding_candidates"
+            ):
+                for m_id in sub_p._list_google_embedding_candidates():
+                    if m_id not in ordered:
+                        ordered.append(m_id)
+            else:
+                cached = getattr(sub_p, "_models_cache", {}) or {}
+                for m_id, entry in cached.items():
+                    if "embeddings" in (entry.get("tasks") or []) and m_id not in ordered:
+                        ordered.append(m_id)
     except Exception:  # noqa: BLE001
-        return list(FALLBACK_EMBEDDING_MODELS)
+        pass
+
+    if LOCAL_EMBEDDING_MODEL_ID not in ordered:
+        ordered.append(LOCAL_EMBEDDING_MODEL_ID)
+    return ordered
 
 
 async def embed_texts(
     texts: Sequence[str],
     *,
+    model: str | None = None,
     output_dimensionality: int = DEFAULT_EMBEDDING_DIM,
     client: Any = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    allow_local_fallback: bool = True,
 ) -> tuple[list[list[float]], str]:
-    """Embed one or more text strings into L2-normalized vectors.
+    """Embed one or more text strings into L2-normalized vectors via `RatatoskProvider`.
 
     Returns `(vectors, resolved_model_id)`.
     """
-    cleaned = [str(t or "").strip() or " " for t in texts]
-    if not cleaned:
-        return [], FALLBACK_EMBEDDING_MODELS[0]
+    from ratatosk.providers import provider
 
-    if client is None:
-        if not settings.google_api_key:
-            raise RuntimeError("Google API key is not configured for embeddings.")
-        client = genai.Client(api_key=settings.google_api_key)
+    res = await provider.embed_texts(
+        texts,
+        model=model,
+        output_dimensionality=output_dimensionality,
+        allow_local_fallback=allow_local_fallback,
+        client=client,
+    )
 
-    candidates = await asyncio.to_thread(resolve_embedding_model_candidates)
-    last_err: Exception | None = None
+    if user_id and res.vectors and res.provider != "ratatosk":
+        await record_usage_log(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            provider=res.provider,
+            model=res.model,
+            operation_type="embedding",
+            input_tokens=res.input_tokens,
+            output_tokens=0,
+            cost_usd=res.cost_usd,
+        )
 
-    for model_id in candidates:
-        try:
-            content_items = [
-                types.Content(parts=[types.Part.from_text(text=t)])
-                for t in cleaned
-            ]
-            response = await client.aio.models.embed_content(
-                model=model_id,
-                contents=content_items,
-                config=types.EmbedContentConfig(
-                    output_dimensionality=output_dimensionality
-                ),
-            )
-            raw_embeddings = getattr(response, "embeddings", None) or []
-            vectors = [
-                normalize_vector(getattr(emb, "values", None) or [])
-                for emb in raw_embeddings
-            ]
-            if len(vectors) == len(cleaned) and all(vectors):
-                if user_id:
-                    meta = getattr(response, "metadata", None)
-                    billable_chars = getattr(meta, "billable_character_count", None) if meta else None
-                    est_tokens = (
-                        max(1, int(billable_chars) // 4)
-                        if billable_chars
-                        else max(1, sum(len(t) for t in cleaned) // 4)
-                    )
-                    await record_usage_log(
-                        user_id=user_id,
-                        conversation_id=conversation_id,
-                        provider="google",
-                        model=model_id,
-                        operation_type="embedding",
-                        input_tokens=est_tokens,
-                        output_tokens=0,
-                    )
-                return vectors, model_id
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-            continue
-
-    raise RuntimeError(f"All embedding models failed: {last_err}")
+    return res.vectors, res.model
 
 
 def search_similar_facets(

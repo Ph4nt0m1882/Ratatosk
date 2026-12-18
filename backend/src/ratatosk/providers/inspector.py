@@ -6,12 +6,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from ratatosk.core.config import settings
 from ratatosk.core.dynamic_settings import dynamic_settings
 from ratatosk.core.idle_worker import idle_worker
 from ratatosk.db.models import Conversation, Message, Persona
@@ -22,6 +19,7 @@ from ratatosk.providers.embeddings import (
     embed_texts,
     search_similar_facets,
 )
+from ratatosk.providers.local_fallback import LOCAL_INSPECTOR_MODEL_ID
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +76,7 @@ EmbedFn = Callable[[Sequence[str]], Awaitable[tuple[list[list[float]], str]]]
 LLMInspectorResult = (
     ConversationInspectionOutput
     | tuple[ConversationInspectionOutput, str, int, int, int]
+    | tuple[ConversationInspectionOutput, str, int, int, int, str, float | None]
 )
 LLMInspectorRunner = Callable[[str, str], Awaitable[LLMInspectorResult]]
 
@@ -111,95 +110,153 @@ def _merge_items(existing: Sequence[str], incoming: Sequence[str]) -> list[str]:
     return _dedup_clean_items([*(existing or []), *(incoming or [])])
 
 
+def _sort_inspector_entries(
+    entries: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Sort eligible inspector models: cheapest paid first, free/local external next, Ratatosk built-in last."""
+    builtins = [e for e in entries if e.get("is_builtin")]
+    externals = [e for e in entries if not e.get("is_builtin")]
+
+    def _sort_key(e: dict[str, Any]) -> tuple[int, float, str]:
+        f_in = float(e.get("input_price_per_1m") or 0.0)
+        f_out = float(e.get("output_price_per_1m") or 0.0)
+        combined = round(f_in + f_out, 6)
+        is_free = bool(e.get("is_free", combined <= 0.0))
+        return (1 if is_free else 0, combined, str(e.get("id") or ""))
+
+    externals.sort(key=_sort_key)
+    return [*externals, *builtins]
+
+
 def list_eligible_inspector_models() -> list[dict[str, Any]]:
-    """Return structured-output text-generation models sorted: cheapest PAID (> 0) first, free (0) after."""
+    """Synchronously return eligible structured-output models across active providers + built-in fallback."""
+    from ratatosk.providers import provider
+
+    provider._ensure_providers_fresh()
+    collected: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    # 1. Google cached registry models (when Google provider is active or registry cached)
     try:
         from ratatosk.providers.google.provider import get_google_models_registry
 
         registry = get_google_models_registry(force_update=False)
         raw_models = registry.get("models", {}) if isinstance(registry, dict) else {}
-        if not isinstance(raw_models, dict) or not raw_models:
-            return [
+        if isinstance(raw_models, dict) and raw_models:
+            all_ids = {
+                str(e.get("id") or "")
+                for e in raw_models.values()
+                if isinstance(e, dict)
+            }
+            sortable: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
+            for entry in raw_models.values():
+                if not isinstance(entry, dict):
+                    continue
+                m_id = str(entry.get("id") or "").strip()
+                if not m_id or m_id.startswith(DEPRECATED_PREFIXES):
+                    continue
+                if entry.get("tier") in ("legacy", "specialized"):
+                    continue
+                if "text-generation" not in (entry.get("tasks") or []):
+                    continue
+                if not entry.get("features", {}).get("structured_outputs", True):
+                    continue
+                if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
+                    continue
+                if m_id.endswith("-latest"):
+                    continue
+
+                pricing = entry.get("pricing") or {}
+                in_p = pricing.get("input_per_1m")
+                out_p = pricing.get("output_per_1m")
+                if in_p is None and out_p is None:
+                    continue
+                f_in = float(in_p or 0.0)
+                f_out = float(out_p or 0.0)
+                combined_cost = round(f_in + f_out, 6)
+                is_free = combined_cost <= 0.0
+
+                info = {
+                    "id": m_id,
+                    "display_name": str(entry.get("display_name") or m_id),
+                    "provider": "google",
+                    "input_price_per_1m": f_in,
+                    "output_price_per_1m": f_out,
+                    "is_free": is_free,
+                    "is_builtin": False,
+                }
+                sortable.append(
+                    (
+                        1 if is_free else 0,
+                        combined_cost,
+                        0 if entry.get("is_recommended") else 1,
+                        int(entry.get("rank", 999)),
+                        m_id,
+                        info,
+                    )
+                )
+            sortable.sort(key=lambda item: item[:5])
+            for item in sortable:
+                collected.append(item[5])
+                seen_ids.add(item[5]["id"])
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 2. Cached models from any active OpenAI-compatible / other structured-output subproviders
+    for sub_p in provider._subproviders:
+        if sub_p.provider_id == "google" or not sub_p.supports_structured_output:
+            continue
+        cached = getattr(sub_p, "_models_cache", {}) or {}
+        for m_id, entry in cached.items():
+            if not isinstance(entry, dict) or m_id in seen_ids:
+                continue
+            if "text-generation" not in (entry.get("tasks") or []):
+                continue
+            pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
+            f_in = float(pricing.get("input_per_1m") or 0.0)
+            f_out = float(pricing.get("output_per_1m") or 0.0)
+            is_free = round(f_in + f_out, 6) <= 0.0
+            collected.append(
                 {
                     "id": m_id,
-                    "display_name": m_id,
-                    "provider": "google",
-                    "input_price_per_1m": None,
-                    "output_price_per_1m": None,
-                    "is_free": False,
+                    "display_name": str(entry.get("display_name") or m_id),
+                    "provider": sub_p.provider_id,
+                    "input_price_per_1m": f_in,
+                    "output_price_per_1m": f_out,
+                    "is_free": is_free,
+                    "is_builtin": False,
                 }
-                for m_id in FALLBACK_INSPECTOR_MODELS
-            ]
+            )
+            seen_ids.add(m_id)
 
-        all_ids = {
-            str(e.get("id") or "")
-            for e in raw_models.values()
-            if isinstance(e, dict)
-        }
-        sortable: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
-        for entry in raw_models.values():
-            if not isinstance(entry, dict):
-                continue
-            m_id = str(entry.get("id") or "").strip()
-            if not m_id or m_id.startswith(DEPRECATED_PREFIXES):
-                continue
-            if entry.get("tier") in ("legacy", "specialized"):
-                continue
-            tasks = entry.get("tasks") or []
-            if "text-generation" not in tasks:
-                continue
-            if not entry.get("features", {}).get("structured_outputs", True):
-                continue
-            # Skip -preview duplicates and -latest rolling aliases when canonical models exist
-            if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
-                continue
-            if m_id.endswith("-latest"):
-                continue
-
-            pricing = entry.get("pricing") or {}
-            in_p = pricing.get("input_per_1m")
-            out_p = pricing.get("output_per_1m")
-            if in_p is None and out_p is None:
-                continue
-            f_in = float(in_p or 0.0)
-            f_out = float(out_p or 0.0)
-            combined_cost = round(f_in + f_out, 6)
-            is_free = combined_cost <= 0.0
-
-            # Group 0: paid models (cheapest first); Group 1: free models (not favored by default)
-            price_group = 1 if is_free else 0
-            rec_prio = 0 if entry.get("is_recommended") else 1
-            rank = int(entry.get("rank", 999))
-            info = {
-                "id": m_id,
-                "display_name": str(entry.get("display_name") or m_id),
-                "provider": "google",
-                "input_price_per_1m": f_in,
-                "output_price_per_1m": f_out,
-                "is_free": is_free,
-            }
-            sortable.append((price_group, combined_cost, rec_prio, rank, m_id, info))
-
-        sortable.sort(key=lambda item: item[:5])
-        return [item[5] for item in sortable]
-    except Exception:  # noqa: BLE001
-        return [
-            {
-                "id": m_id,
-                "display_name": m_id,
-                "provider": "google",
-                "input_price_per_1m": None,
-                "output_price_per_1m": None,
-                "is_free": False,
-            }
-            for m_id in FALLBACK_INSPECTOR_MODELS
-        ]
+    collected = _sort_inspector_entries(collected)
+    collected.append(provider.builtin_inspector_model_entry())
+    return collected
 
 
-def get_default_cheapest_inspector_models(limit: int = 3) -> list[str]:
-    """Return the default 3 cheapest paid models across active providers."""
-    eligible = list_eligible_inspector_models()
-    paid = [m["id"] for m in eligible if not m.get("is_free")]
+async def list_eligible_inspector_models_async(
+    *, force_update: bool = False
+) -> list[dict[str, Any]]:
+    """Asynchronously refresh and list eligible structured-output models across all active providers + built-in fallback."""
+    from ratatosk.providers import provider
+
+    return await provider.list_structured_models(force_update=force_update)
+
+
+def get_default_cheapest_inspector_models(
+    limit: int = 3, *, eligible_models: Sequence[dict[str, Any]] | None = None
+) -> list[str]:
+    """Return the default 3 cheapest paid models across active providers (falling back to free/local/built-in)."""
+    eligible = (
+        list(eligible_models)
+        if eligible_models is not None
+        else list_eligible_inspector_models()
+    )
+    paid = [
+        m["id"]
+        for m in eligible
+        if not m.get("is_free") and not m.get("is_builtin")
+    ]
     if len(paid) >= limit:
         return paid[:limit]
     combined = list(paid)
@@ -208,15 +265,19 @@ def get_default_cheapest_inspector_models(limit: int = 3) -> list[str]:
             combined.append(m["id"])
         if len(combined) >= limit:
             break
-    return combined or list(FALLBACK_INSPECTOR_MODELS[:limit])
+    return combined or [LOCAL_INSPECTOR_MODEL_ID]
 
 
-def resolve_inspector_model_candidates() -> list[str]:
-    """Resolve ordered inspector model candidates: admin's 3-model choice first, then cheapest paid defaults."""
+def resolve_inspector_model_candidates(
+    *, eligible_models: Sequence[dict[str, Any]] | None = None
+) -> list[str]:
+    """Resolve ordered inspector model candidates: admin choice -> cheapest active defaults -> local fallback."""
     configured = list(dynamic_settings.inspector_models)
-    defaults = get_default_cheapest_inspector_models(limit=3)
+    defaults = get_default_cheapest_inspector_models(
+        limit=3, eligible_models=eligible_models
+    )
     ordered: list[str] = []
-    for m_id in [*configured, *defaults, *FALLBACK_INSPECTOR_MODELS]:
+    for m_id in [*configured, *defaults, LOCAL_INSPECTOR_MODEL_ID]:
         if m_id and m_id not in ordered:
             ordered.append(m_id)
     return ordered
@@ -225,42 +286,30 @@ def resolve_inspector_model_candidates() -> list[str]:
 async def _default_llm_inspector_runner(
     system_prompt: str,
     user_payload: str,
-) -> tuple[ConversationInspectionOutput, str, int, int, int]:
-    if not settings.google_api_key:
-        raise RuntimeError("Google API key is not configured for conversation inspection.")
+) -> tuple[ConversationInspectionOutput, str, int, int, int, str, float | None]:
+    """Route conversation inspection through `RatatoskProvider` across all active providers + local heuristic fallback."""
+    from ratatosk.providers import provider
 
-    client = genai.Client(api_key=settings.google_api_key)
-    candidates = await asyncio.to_thread(resolve_inspector_model_candidates)
-    schema = ConversationInspectionOutput.model_json_schema()
-    last_err: Exception | None = None
-
-    for model_id in candidates:
-        try:
-            response = await client.aio.models.generate_content(
-                model=model_id,
-                contents=user_payload,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=0.2,
-                    max_output_tokens=1024,
-                    response_mime_type="application/json",
-                    response_json_schema=schema,
-                ),
-            )
-            raw_text = (getattr(response, "text", None) or "").strip()
-            if raw_text:
-                parsed = ConversationInspectionOutput.model_validate_json(raw_text)
-                usage = getattr(response, "usage_metadata", None)
-                in_toks = int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
-                out_toks = int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
-                th_toks = int(getattr(usage, "thoughts_token_count", 0) or 0) if usage else 0
-                resolved_model = str(getattr(response, "model_version", None) or model_id)
-                return parsed, resolved_model, in_toks, out_toks, th_toks
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-            continue
-
-    raise RuntimeError(f"All inspector models failed: {last_err}")
+    eligible = await provider.list_structured_models(force_update=False)
+    candidates = resolve_inspector_model_candidates(eligible_models=eligible)
+    res = await provider.generate_structured(
+        models=candidates,
+        system_prompt=system_prompt,
+        user_prompt=user_payload,
+        response_schema=ConversationInspectionOutput,
+        temperature=0.2,
+        max_output_tokens=1024,
+        allow_local_fallback=True,
+    )
+    return (
+        res.parsed,
+        res.model,
+        res.input_tokens,
+        res.output_tokens,
+        res.thoughts_tokens,
+        res.provider,
+        res.cost_usd,
+    )
 
 
 async def _select_catalog_via_vector_search(
@@ -424,21 +473,41 @@ async def inspect_conversation_by_id(
     inspection_cost_converted = 0.0
     inspection_currency = dynamic_settings.currency
     if isinstance(raw_llm_res, tuple):
-        inspection, inspector_model, in_toks, out_toks, th_toks = raw_llm_res
-        usage_entry = await record_usage_log(
-            user_id=target_user_id,
-            conversation_id=conversation_id,
-            provider="google",
-            model=inspector_model,
-            operation_type="inspect_worker",
-            input_tokens=in_toks,
-            output_tokens=out_toks,
-            thoughts_tokens=th_toks,
-        )
-        if usage_entry is not None:
-            inspection_cost_converted, inspection_currency = (
-                convert_usd_to_active_currency(usage_entry.cost_usd)
+        if len(raw_llm_res) >= 7:
+            (
+                inspection,
+                inspector_model,
+                in_toks,
+                out_toks,
+                th_toks,
+                inspector_provider,
+                inspector_cost_usd,
+            ) = raw_llm_res[:7]
+        else:
+            inspection, inspector_model, in_toks, out_toks, th_toks = raw_llm_res[:5]
+            inspector_provider = (
+                inspector_model.split("/", 1)[0]
+                if "/" in inspector_model
+                else "google"
             )
+            inspector_cost_usd = None
+
+        if inspector_provider != "ratatosk":
+            usage_entry = await record_usage_log(
+                user_id=target_user_id,
+                conversation_id=conversation_id,
+                provider=inspector_provider,
+                model=inspector_model,
+                operation_type="inspect_worker",
+                input_tokens=in_toks,
+                output_tokens=out_toks,
+                thoughts_tokens=th_toks,
+                cost_usd=inspector_cost_usd,
+            )
+            if usage_entry is not None:
+                inspection_cost_converted, inspection_currency = (
+                    convert_usd_to_active_currency(usage_entry.cost_usd)
+                )
     else:
         inspection = raw_llm_res
 

@@ -13,7 +13,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ratatosk.core.policies import resolve_user_policy
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import (
+    ensure_owner_or_admin,
+    get_current_user,
+    translate_domain_error,
+)
 from ratatosk.db.models import Command, Rule, Skill, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.modules.registry import module_registry
@@ -262,46 +266,31 @@ async def _upsert_rule_from_parsed(
     scope_cond = (
         Rule.user_id.is_(None) if owner_uid is None else Rule.user_id == owner_uid
     )
-    existing = (
+    row = (
         await session.execute(
             select(Rule).where(scope_cond, func.lower(Rule.name) == pr.name.lower())
         )
     ).scalar_one_or_none()
+    if row is not None and not overwrite_existing:
+        return {"id": row.id, "name": row.name, "status": "skipped"}
 
-    if existing is not None:
-        if not overwrite_existing:
-            return {"id": existing.id, "name": existing.name, "status": "skipped"}
-        existing.description = pr.description
-        existing.content = pr.content
-        existing.trigger_mode = pr.trigger_mode
-        existing.application_rules = pr.application_rules
-        existing.file_patterns = pr.file_patterns or None
-        existing.target_tasks = pr.target_tasks or None
-        existing.is_active = pr.is_active
-        if source_url:
-            existing.source_url = source_url
-        existing.content_hash = sha256_bytes(render_rule_markdown(existing).encode("utf-8"))
-        existing.updated_at = now
-        return {"id": existing.id, "name": existing.name, "status": "updated"}
-
-    row = Rule(
-        user_id=owner_uid,
-        name=pr.name,
-        description=pr.description,
-        content=pr.content,
-        trigger_mode=pr.trigger_mode,
-        application_rules=pr.application_rules,
-        file_patterns=pr.file_patterns or None,
-        target_tasks=pr.target_tasks or None,
-        source_url=source_url,
-        is_active=pr.is_active,
-        created_at=now,
-        updated_at=now,
-    )
+    status = "updated" if row is not None else "created"
+    if row is None:
+        row = Rule(user_id=owner_uid, name=pr.name, created_at=now)
+        session.add(row)
+    row.description = pr.description
+    row.content = pr.content
+    row.trigger_mode = pr.trigger_mode
+    row.application_rules = pr.application_rules
+    row.file_patterns = pr.file_patterns or None
+    row.target_tasks = pr.target_tasks or None
+    row.is_active = pr.is_active
+    if source_url:
+        row.source_url = source_url
     row.content_hash = sha256_bytes(render_rule_markdown(row).encode("utf-8"))
-    session.add(row)
+    row.updated_at = now
     await session.flush()
-    return {"id": row.id, "name": row.name, "status": "created"}
+    return {"id": row.id, "name": row.name, "status": status}
 
 
 async def _upsert_command_from_parsed(
@@ -316,40 +305,53 @@ async def _upsert_command_from_parsed(
     scope_cond = (
         Command.user_id.is_(None) if owner_uid is None else Command.user_id == owner_uid
     )
-    existing = (
+    row = (
         await session.execute(
             select(Command).where(scope_cond, func.lower(Command.name) == pc.name.lower())
         )
     ).scalar_one_or_none()
+    if row is not None and not overwrite_existing:
+        return {"id": row.id, "name": row.name, "status": "skipped"}
 
-    if existing is not None:
-        if not overwrite_existing:
-            return {"id": existing.id, "name": existing.name, "status": "skipped"}
-        existing.description = pc.description
-        existing.content = pc.content
-        existing.is_active = pc.is_active
-        if source_url:
-            existing.source_url = source_url
-        existing.content_hash = sha256_bytes(
-            render_command_markdown(existing).encode("utf-8")
-        )
-        existing.updated_at = now
-        return {"id": existing.id, "name": existing.name, "status": "updated"}
-
-    row = Command(
-        user_id=owner_uid,
-        name=pc.name,
-        description=pc.description,
-        content=pc.content,
-        source_url=source_url,
-        is_active=pc.is_active,
-        created_at=now,
-        updated_at=now,
-    )
+    status = "updated" if row is not None else "created"
+    if row is None:
+        row = Command(user_id=owner_uid, name=pc.name, created_at=now)
+        session.add(row)
+    row.description = pc.description
+    row.content = pc.content
+    row.is_active = pc.is_active
+    if source_url:
+        row.source_url = source_url
     row.content_hash = sha256_bytes(render_command_markdown(row).encode("utf-8"))
-    session.add(row)
+    row.updated_at = now
     await session.flush()
-    return {"id": row.id, "name": row.name, "status": "created"}
+    return {"id": row.id, "name": row.name, "status": status}
+
+
+async def _find_accessible_skill_or_404(
+    user_id: str,
+    needle: str,
+    *,
+    storage: str | None = None,
+    detail: str | None = None,
+):
+    views = await list_accessible_skills(
+        user_id,
+        include_global=True,
+        include_modules=True,
+        only_active=False,
+        storage_filter=storage,
+    )
+    low = needle.strip().lower()
+    chosen = next(
+        (v for v in views if v.id.lower() == low or v.name.lower() == low),
+        None,
+    )
+    if chosen is None:
+        raise HTTPException(
+            status_code=404, detail=detail or f"Skill '{needle}' not found."
+        )
+    return chosen
 
 
 # ==================== ROUTES ====================
@@ -403,12 +405,8 @@ async def read_skill_file_endpoint(
             relative_path=relative_path,
             storage=storage,
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (LookupError, FileNotFoundError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
 
 
 async def _read_remote_skill_all_files(
@@ -441,20 +439,7 @@ async def export_skill_endpoint(
 ) -> Response:
     """Export a single skill (local Ratatosk or federated module/MLflow) as a portable `.zip` archive."""
     await _enforce_skill_read_policy(user)
-    views = await list_accessible_skills(
-        user.id,
-        include_global=True,
-        include_modules=True,
-        only_active=False,
-        storage_filter=storage,
-    )
-    needle = skill.strip().lower()
-    chosen = next(
-        (v for v in views if v.id.lower() == needle or v.name.lower() == needle),
-        None,
-    )
-    if chosen is None:
-        raise HTTPException(status_code=404, detail=f"Skill '{skill}' not found.")
+    chosen = await _find_accessible_skill_or_404(user.id, skill, storage=storage)
 
     if chosen.storage == "ratatosk":
         filename, zip_bytes = await export_local_skill_zip(chosen.id)
@@ -504,20 +489,9 @@ async def get_skill_endpoint(
 ) -> dict[str, Any]:
     """Get metadata and file manifest of a specific skill (local or federated)."""
     await _enforce_skill_read_policy(user)
-    views = await list_accessible_skills(
-        user.id,
-        include_global=True,
-        include_modules=True,
-        only_active=False,
-        storage_filter=storage,
+    chosen = await _find_accessible_skill_or_404(
+        user.id, skill_id, storage=storage, detail="Skill not found."
     )
-    needle = skill_id.strip().lower()
-    chosen = next(
-        (v for v in views if v.id.lower() == needle or v.name.lower() == needle),
-        None,
-    )
-    if chosen is None:
-        raise HTTPException(status_code=404, detail="Skill not found.")
     return chosen.to_dict(include_files=True)
 
 
@@ -553,20 +527,15 @@ async def create_skill_endpoint(
             is_active=data.is_active,
             overwrite_existing=data.overwrite_existing,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FileExistsError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502, detail=f"Remote storage error: {exc}"
-        ) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except (
+        PermissionError,
+        LookupError,
+        FileExistsError,
+        ValueError,
+        RuntimeError,
+        httpx.HTTPError,
+    ) as exc:
+        raise translate_domain_error(exc) from exc
 
     return view.to_dict(include_files=True)
 
@@ -583,8 +552,7 @@ async def update_local_skill_endpoint(
     if row is None:
         raise HTTPException(status_code=404, detail="Local skill not found.")
     await _enforce_skill_write_policy(user, is_global=(row.user_id is None))
-    if row.user_id is not None and row.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions.")
+    ensure_owner_or_admin(row.user_id, user, resource="skills")
 
     skill_orm, existing_files = await read_local_skill_all_files(skill_id)
     if data.files is not None or data.content is not None:
@@ -676,12 +644,8 @@ async def delete_skill_endpoint(
             actor_user_id=user.id,
             actor_is_admin=bool(user.is_admin),
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (PermissionError, LookupError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Skill not found in remote storage.")
@@ -703,26 +667,12 @@ async def transfer_skill_endpoint(
             status_code=422, detail="Provide either skill_id or skill_name."
         )
 
-    views = await list_accessible_skills(
+    chosen = await _find_accessible_skill_or_404(
         user.id,
-        include_global=True,
-        include_modules=True,
-        only_active=False,
-        storage_filter=data.source_storage,
+        needle,
+        storage=data.source_storage,
+        detail=f"Skill '{needle}' not found in source storage '{data.source_storage}'.",
     )
-    chosen = next(
-        (
-            v
-            for v in views
-            if v.id.lower() == needle.lower() or v.name.lower() == needle.lower()
-        ),
-        None,
-    )
-    if chosen is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Skill '{needle}' not found in source storage '{data.source_storage}'.",
-        )
 
     if chosen.storage == "ratatosk":
         _orm, files_map = await read_local_skill_all_files(chosen.id)
@@ -742,12 +692,8 @@ async def transfer_skill_endpoint(
             source_url=chosen.source_url,
             overwrite_existing=data.overwrite_existing,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (PermissionError, LookupError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
 
     source_deleted = False
     if data.delete_source and data.source_storage != data.target_storage:
@@ -833,12 +779,8 @@ async def import_url_endpoint(
         discovered = discover_bundle_assets(
             files_map, kind_hint=data.kind_hint, fallback_name=fallback
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502, detail=f"Failed to fetch import URL: {exc}"
-        ) from exc
+    except (ValueError, httpx.HTTPError) as exc:
+        raise translate_domain_error(exc) from exc
 
     if not (discovered.skills or discovered.rules or discovered.commands):
         raise HTTPException(

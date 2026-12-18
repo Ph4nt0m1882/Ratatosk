@@ -288,6 +288,20 @@ class UnifiedSkillView:
         return data
 
 
+def build_skill_file_summaries(files: Mapping[str, bytes]) -> list[SkillFileSummary]:
+    """Build deterministic `SkillFileSummary` metadata entries for a `{relative_path: bytes}` map."""
+    return [
+        SkillFileSummary(
+            relative_path=rel,
+            mime_type=guess_mime_type(rel),
+            file_size=len(raw),
+            sha256=sha256_bytes(raw),
+            is_entrypoint=(rel == "SKILL.md"),
+        )
+        for rel, raw in sorted(files.items())
+    ]
+
+
 def _skill_orm_to_view(skill: Skill) -> UnifiedSkillView:
     files_out = [
         SkillFileSummary(

@@ -8,7 +8,7 @@ import json
 import logging
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -32,14 +32,13 @@ from ratatosk.providers.customizations_context import (
     parse_markdown_rule,
 )
 from ratatosk.providers.skills import (
-    SkillFileSummary,
     UnifiedSkillView,
+    build_skill_file_summaries,
     compute_bundle_hash,
     discover_bundle_assets,
     guess_mime_type,
     parse_skill_md,
     sanitize_relative_path,
-    sha256_bytes,
     upsert_local_skill,
 )
 
@@ -97,6 +96,47 @@ def _resolve_install_dir(install_path: str | None) -> Path | None:
     except ValueError:
         return None
     return candidate if candidate.exists() and candidate.is_dir() else None
+
+
+def _merge_default_config(
+    manifest: ModuleManifest, config: dict[str, Any] | None
+) -> dict[str, Any]:
+    merged = {
+        spec.key: spec.default
+        for spec in manifest.settings_schema
+        if not spec.is_credential and spec.default is not None
+    }
+    if config:
+        merged.update(config)
+    return merged
+
+
+def _iter_safe_paths(
+    root: Path, patterns: Sequence[str], *, want_dirs: bool
+) -> list[Path]:
+    resolved_root = root.resolve()
+    results: list[Path] = []
+    seen: set[Path] = set()
+    for pattern in patterns:
+        clean_pat = pattern.strip().lstrip("./")
+        if clean_pat in ("", "."):
+            candidates = [resolved_root] if want_dirs else []
+        elif "*" in clean_pat:
+            candidates = list(resolved_root.glob(clean_pat))
+        else:
+            candidates = [resolved_root / sanitize_relative_path(clean_pat)]
+        for cand in sorted(candidates):
+            resolved = cand.resolve()
+            try:
+                resolved.relative_to(resolved_root)
+            except ValueError:
+                continue
+            if resolved not in seen and (
+                resolved.is_dir() if want_dirs else resolved.is_file()
+            ):
+                seen.add(resolved)
+                results.append(resolved)
+    return results
 
 
 class ModuleRegistry:
@@ -266,16 +306,12 @@ class ModuleRegistry:
         if row is None:
             raise LookupError(f"Module instance '{instance_id}' not found.")
 
-        if require_write_owner:
-            if row.user_id is None and not is_admin:
-                raise PermissionError(
-                    "Only administrators can modify or write to a global server module."
-                )
-            if row.user_id is not None and row.user_id != user_id and not is_admin:
-                raise PermissionError("Not enough permissions for this module instance.")
-        else:
-            if row.user_id is not None and row.user_id != user_id and not is_admin:
-                raise PermissionError("Not enough permissions for this module instance.")
+        if require_write_owner and row.user_id is None and not is_admin:
+            raise PermissionError(
+                "Only administrators can modify or write to a global server module."
+            )
+        if row.user_id is not None and row.user_id != user_id and not is_admin:
+            raise PermissionError("Not enough permissions for this module instance.")
 
         ctx = self._build_context(row)
         rt = self._resolve_runtime(ctx)
@@ -298,14 +334,7 @@ class ModuleRegistry:
         if rt is None:
             raise LookupError(f"Unknown builtin module '{module_id}'.")
         manifest = rt.manifest
-
-        merged_config: dict[str, Any] = {}
-        for field_spec in manifest.settings_schema:
-            if not field_spec.is_credential and field_spec.default is not None:
-                merged_config[field_spec.key] = field_spec.default
-        if config:
-            merged_config.update(config)
-
+        merged_config = _merge_default_config(manifest, config)
         clean_creds = encrypt_credentials_dict(credentials)
 
         now = datetime.now(UTC)
@@ -427,12 +456,7 @@ class ModuleRegistry:
             )
 
         now = datetime.now(UTC)
-        merged_config: dict[str, Any] = {}
-        for field_spec in manifest.settings_schema:
-            if not field_spec.is_credential and field_spec.default is not None:
-                merged_config[field_spec.key] = field_spec.default
-        if config:
-            merged_config.update(config)
+        merged_config = _merge_default_config(manifest, config)
 
         row = RatatoskModule(
             module_id=manifest.id,
@@ -499,171 +523,106 @@ class ModuleRegistry:
             return []
 
         views: list[UnifiedSkillView] = []
-        root = ctx.install_dir.resolve()
-        seen_dirs: set[Path] = set()
-
-        for pattern in ctx.manifest.contributes.skills:
-            clean_pat = pattern.strip().lstrip("./")
-            if clean_pat in ("", "."):
-                candidates = [root]
-            elif "*" in clean_pat:
-                candidates = [p for p in root.glob(clean_pat) if p.is_dir()]
-            else:
-                p = (root / sanitize_relative_path(clean_pat)).resolve()
-                candidates = [p] if p.is_dir() else []
-
-            for skill_dir in sorted(candidates):
-                try:
-                    skill_dir.relative_to(root)
-                except ValueError:
-                    continue
-                if skill_dir in seen_dirs:
-                    continue
-                skill_md = skill_dir / "SKILL.md"
-                if not skill_md.is_file():
-                    continue
-                seen_dirs.add(skill_dir)
-
-                raw_md = skill_md.read_text(encoding="utf-8", errors="replace")
-                parsed = parse_skill_md(raw_md, fallback_name=skill_dir.name)
-
-                file_summaries: list[SkillFileSummary] = []
-                files_bytes: dict[str, bytes] = {}
-                for fp in sorted(skill_dir.rglob("*")):
-                    if not fp.is_file():
-                        continue
-                    rel = fp.relative_to(skill_dir).as_posix()
-                    data = fp.read_bytes()
-                    files_bytes[rel] = data
-                    file_summaries.append(
-                        SkillFileSummary(
-                            relative_path=rel,
-                            mime_type=guess_mime_type(rel),
-                            file_size=len(data),
-                            sha256=sha256_bytes(data),
-                            is_entrypoint=(rel == "SKILL.md"),
-                        )
-                    )
-
-                views.append(
-                    UnifiedSkillView(
-                        id=f"module:{ctx.instance_id}:{parsed.name}",
-                        name=parsed.name,
-                        description=parsed.description,
-                        version=parsed.version,
-                        is_global=ctx.is_global,
-                        user_id=ctx.user_id,
-                        is_active=ctx.is_active,
-                        storage=ctx.storage_key,
-                        storage_label=ctx.name,
-                        module_id=ctx.module_id,
-                        module_instance_id=ctx.instance_id,
-                        read_only=True,
-                        source_url=None,
-                        content_hash=compute_bundle_hash(files_bytes),
-                        frontmatter=parsed.frontmatter,
-                        files=file_summaries,
-                    )
+        for skill_dir in _iter_safe_paths(
+            ctx.install_dir, ctx.manifest.contributes.skills, want_dirs=True
+        ):
+            skill_md = skill_dir / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+            parsed = parse_skill_md(
+                skill_md.read_text(encoding="utf-8", errors="replace"),
+                fallback_name=skill_dir.name,
+            )
+            files_bytes = {
+                fp.relative_to(skill_dir).as_posix(): fp.read_bytes()
+                for fp in sorted(skill_dir.rglob("*"))
+                if fp.is_file()
+            }
+            views.append(
+                UnifiedSkillView(
+                    id=f"module:{ctx.instance_id}:{parsed.name}",
+                    name=parsed.name,
+                    description=parsed.description,
+                    version=parsed.version,
+                    is_global=ctx.is_global,
+                    user_id=ctx.user_id,
+                    is_active=ctx.is_active,
+                    storage=ctx.storage_key,
+                    storage_label=ctx.name,
+                    module_id=ctx.module_id,
+                    module_instance_id=ctx.instance_id,
+                    read_only=True,
+                    source_url=None,
+                    content_hash=compute_bundle_hash(files_bytes),
+                    frontmatter=parsed.frontmatter,
+                    files=build_skill_file_summaries(files_bytes),
                 )
+            )
         return views
 
     def _find_declarative_skill_dir(
         self, ctx: ModuleContext, skill_name: str
     ) -> Path | None:
-        if ctx.install_dir is None:
+        if ctx.install_dir is None or not ctx.manifest.contributes.skills:
             return None
-        root = ctx.install_dir.resolve()
         target = skill_name.lower()
-        for pattern in ctx.manifest.contributes.skills:
-            clean_pat = pattern.strip().lstrip("./")
-            if clean_pat in ("", "."):
-                candidates = [root]
-            elif "*" in clean_pat:
-                candidates = [p for p in root.glob(clean_pat) if p.is_dir()]
-            else:
-                p = (root / sanitize_relative_path(clean_pat)).resolve()
-                candidates = [p] if p.is_dir() else []
-            for skill_dir in candidates:
-                try:
-                    skill_dir.relative_to(root)
-                except ValueError:
-                    continue
-                skill_md = skill_dir / "SKILL.md"
-                if not skill_md.is_file():
-                    continue
-                parsed = parse_skill_md(
-                    skill_md.read_text(encoding="utf-8", errors="replace"),
-                    fallback_name=skill_dir.name,
-                )
-                if parsed.name.lower() == target:
-                    return skill_dir
+        for skill_dir in _iter_safe_paths(
+            ctx.install_dir, ctx.manifest.contributes.skills, want_dirs=True
+        ):
+            skill_md = skill_dir / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+            parsed = parse_skill_md(
+                skill_md.read_text(encoding="utf-8", errors="replace"),
+                fallback_name=skill_dir.name,
+            )
+            if parsed.name.lower() == target:
+                return skill_dir
         return None
+
+    async def _collect_bundled_markdown(
+        self,
+        user_id: str | None,
+        *,
+        attr: str,
+        parser,
+        include_global: bool = True,
+    ) -> list[tuple[ModuleContext, Any]]:
+        rows = await self._load_accessible_rows(
+            user_id, include_global=include_global, only_active=True
+        )
+        out: list[tuple[ModuleContext, Any]] = []
+        for row in rows:
+            ctx = self._build_context(row)
+            patterns = getattr(ctx.manifest.contributes, attr)
+            if ctx.install_dir is None or not patterns:
+                continue
+            for resolved in _iter_safe_paths(ctx.install_dir, patterns, want_dirs=False):
+                txt = await asyncio.to_thread(
+                    resolved.read_text, encoding="utf-8", errors="replace"
+                )
+                out.append((ctx, parser(resolved.name, txt)))
+        return out
 
     async def get_bundled_rules(
         self, user_id: str | None, *, include_global: bool = True
     ) -> list[tuple[ModuleContext, ParsedMarkdownRule]]:
-        rows = await self._load_accessible_rows(
-            user_id, include_global=include_global, only_active=True
+        return await self._collect_bundled_markdown(
+            user_id,
+            attr="rules",
+            parser=parse_markdown_rule,
+            include_global=include_global,
         )
-        out: list[tuple[ModuleContext, ParsedMarkdownRule]] = []
-        for row in rows:
-            ctx = self._build_context(row)
-            if ctx.install_dir is None or not ctx.manifest.contributes.rules:
-                continue
-            root = ctx.install_dir.resolve()
-            for pat in ctx.manifest.contributes.rules:
-                clean_pat = pat.strip().lstrip("./")
-                paths = (
-                    list(root.glob(clean_pat))
-                    if "*" in clean_pat
-                    else [root / sanitize_relative_path(clean_pat)]
-                )
-                for fp in sorted(paths):
-                    try:
-                        resolved = fp.resolve()
-                        resolved.relative_to(root)
-                    except ValueError:
-                        continue
-                    if not resolved.is_file():
-                        continue
-                    txt = await asyncio.to_thread(
-                        resolved.read_text, encoding="utf-8", errors="replace"
-                    )
-                    out.append((ctx, parse_markdown_rule(resolved.name, txt)))
-        return out
 
     async def get_bundled_commands(
         self, user_id: str | None, *, include_global: bool = True
     ) -> list[tuple[ModuleContext, ParsedMarkdownCommand]]:
-        rows = await self._load_accessible_rows(
-            user_id, include_global=include_global, only_active=True
+        return await self._collect_bundled_markdown(
+            user_id,
+            attr="commands",
+            parser=parse_markdown_command,
+            include_global=include_global,
         )
-        out: list[tuple[ModuleContext, ParsedMarkdownCommand]] = []
-        for row in rows:
-            ctx = self._build_context(row)
-            if ctx.install_dir is None or not ctx.manifest.contributes.commands:
-                continue
-            root = ctx.install_dir.resolve()
-            for pat in ctx.manifest.contributes.commands:
-                clean_pat = pat.strip().lstrip("./")
-                paths = (
-                    list(root.glob(clean_pat))
-                    if "*" in clean_pat
-                    else [root / sanitize_relative_path(clean_pat)]
-                )
-                for fp in sorted(paths):
-                    try:
-                        resolved = fp.resolve()
-                        resolved.relative_to(root)
-                    except ValueError:
-                        continue
-                    if not resolved.is_file():
-                        continue
-                    txt = await asyncio.to_thread(
-                        resolved.read_text, encoding="utf-8", errors="replace"
-                    )
-                    out.append((ctx, parse_markdown_command(resolved.name, txt)))
-        return out
 
     # ==================== TABLE EXTENSION POINTS (FEDERATION) ====================
 
@@ -773,6 +732,31 @@ class ModuleRegistry:
             )
         return await rt.read_skill_file(ctx, skill_view.name, clean_rel)
 
+    async def _resolve_writable_skill_module(
+        self,
+        storage_target: str,
+        *,
+        mode: str,
+        actor_user_id: str | None,
+        actor_is_admin: bool,
+    ) -> tuple[ModuleContext, BaseModuleRuntime]:
+        if not storage_target.startswith("module:"):
+            raise ValueError(
+                f"Invalid storage_target '{storage_target}'. Expected 'ratatosk' or 'module:<instance_id>'."
+            )
+        instance_id = storage_target.removeprefix("module:").strip()
+        _row, ctx, rt = await self.get_instance_and_runtime(
+            instance_id,
+            user_id=actor_user_id,
+            is_admin=actor_is_admin,
+            require_write_owner=True,
+        )
+        if rt is None or not ctx.manifest.supports_table_extension("skills", mode=mode):
+            raise ValueError(
+                f"Module '{ctx.name}' does not support skills '{mode}' as a storage target."
+            )
+        return ctx, rt
+
     async def write_skill_to_storage_target(
         self,
         storage_target: str,
@@ -805,26 +789,16 @@ class ModuleRegistry:
                 overwrite_existing=overwrite_existing,
             )
 
-        if not target.startswith("module:"):
-            raise ValueError(
-                f"Invalid storage_target '{target}'. Expected 'ratatosk' or 'module:<instance_id>'."
-            )
-        instance_id = target.removeprefix("module:").strip()
-        _row, ctx, rt = await self.get_instance_and_runtime(
-            instance_id,
-            user_id=actor_user_id,
-            is_admin=actor_is_admin,
-            require_write_owner=True,
+        ctx, rt = await self._resolve_writable_skill_module(
+            target,
+            mode="write",
+            actor_user_id=actor_user_id,
+            actor_is_admin=actor_is_admin,
         )
-        if rt is None or not ctx.manifest.supports_table_extension("skills", mode="write"):
-            raise ValueError(
-                f"Module '{ctx.name}' does not support writing skills as a storage target."
-            )
 
         # Ensure SKILL.md metadata parsed cleanly to derive canonical name
         clean_files = {sanitize_relative_path(k): bytes(v) for k, v in files.items()}
         if "SKILL.md" not in clean_files:
-            # Handle case-insensitive SKILL.md
             for k in list(clean_files.keys()):
                 if k.upper() == "SKILL.MD":
                     clean_files["SKILL.md"] = clean_files.pop(k)
@@ -836,10 +810,9 @@ class ModuleRegistry:
             clean_files["SKILL.md"].decode("utf-8", errors="replace"),
             fallback_name=name or "skill",
         )
-        skill_slug = name or parsed.name
         view = await rt.upsert_skill(
             ctx,
-            skill_slug,
+            name or parsed.name,
             clean_files,
             description=description if description is not None else parsed.description,
             version=version or parsed.version,
@@ -855,18 +828,12 @@ class ModuleRegistry:
         actor_user_id: str | None,
         actor_is_admin: bool,
     ) -> bool:
-        target = storage_target.strip()
-        if not target.startswith("module:"):
-            raise ValueError("Expected 'module:<instance_id>' storage target.")
-        instance_id = target.removeprefix("module:").strip()
-        _row, ctx, rt = await self.get_instance_and_runtime(
-            instance_id,
-            user_id=actor_user_id,
-            is_admin=actor_is_admin,
-            require_write_owner=True,
+        ctx, rt = await self._resolve_writable_skill_module(
+            storage_target.strip(),
+            mode="delete",
+            actor_user_id=actor_user_id,
+            actor_is_admin=actor_is_admin,
         )
-        if rt is None or not ctx.manifest.supports_table_extension("skills", mode="delete"):
-            raise ValueError(f"Module '{ctx.name}' does not support deleting skills.")
         deleted = await rt.delete_skill(ctx, skill_name)
         self.invalidate_cache(ctx.instance_id)
         return deleted
@@ -995,73 +962,35 @@ class ModuleRegistry:
         for row in rows:
             ctx = self._build_context(row)
             c = ctx.manifest.contributes
+            base_meta = {"module_id": ctx.module_id, "module_instance_id": ctx.instance_id}
+            full_meta = {**base_meta, "module_name": ctx.name, "is_global": ctx.is_global}
 
             for slot in c.ui_slots:
                 if slot_filter and slot.slot != slot_filter:
                     continue
                 entry = {
                     **slot.model_dump(),
-                    "module_id": ctx.module_id,
-                    "module_instance_id": ctx.instance_id,
-                    "module_name": ctx.name,
-                    "is_global": ctx.is_global,
+                    **full_meta,
                     "asset_url": f"/modules/{ctx.instance_id}/assets/{sanitize_relative_path(slot.entry_path)}",
                 }
                 ui_slots.append(entry)
                 ui_slots_by_slot.setdefault(slot.slot, []).append(entry)
 
-            for mg in c.media_generators:
-                media_generators.append(
-                    {
-                        **mg.model_dump(),
-                        "module_id": ctx.module_id,
-                        "module_instance_id": ctx.instance_id,
-                        "module_name": ctx.name,
-                        "is_global": ctx.is_global,
-                    }
-                )
+            media_generators.extend(
+                {**mg.model_dump(), **full_meta} for mg in c.media_generators
+            )
 
+            enabled_tables = ctx.config.get("enabled_tables")
             for te in c.table_extensions:
-                enabled_tables = ctx.config.get("enabled_tables")
                 if enabled_tables is not None and te.table not in enabled_tables:
                     continue
                 table_extensions.append(
-                    {
-                        **te.model_dump(),
-                        "storage_key": ctx.storage_key,
-                        "module_id": ctx.module_id,
-                        "module_instance_id": ctx.instance_id,
-                        "module_name": ctx.name,
-                        "is_global": ctx.is_global,
-                    }
+                    {**te.model_dump(), "storage_key": ctx.storage_key, **full_meta}
                 )
 
-            for m in c.mcp_servers:
-                mcp_servers.append(
-                    {
-                        **m,
-                        "module_id": ctx.module_id,
-                        "module_instance_id": ctx.instance_id,
-                    }
-                )
-
-            for h in c.hooks:
-                hooks.append(
-                    {
-                        **h,
-                        "module_id": ctx.module_id,
-                        "module_instance_id": ctx.instance_id,
-                    }
-                )
-
-            for t in c.tools:
-                tools.append(
-                    {
-                        **t,
-                        "module_id": ctx.module_id,
-                        "module_instance_id": ctx.instance_id,
-                    }
-                )
+            mcp_servers.extend({**m, **base_meta} for m in c.mcp_servers)
+            hooks.extend({**h, **base_meta} for h in c.hooks)
+            tools.extend({**t, **base_meta} for t in c.tools)
 
         return {
             "ui_slots": ui_slots,

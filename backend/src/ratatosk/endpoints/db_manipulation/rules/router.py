@@ -7,7 +7,11 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import (
+    ensure_owner_or_admin,
+    get_current_user,
+    resolve_list_target_user,
+)
 from ratatosk.db.models import Rule, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.providers.customizations_context import (
@@ -126,14 +130,14 @@ async def list_rules_endpoint(
     include_global: bool = True,
     all_users: bool = False,
 ) -> list[RuleData]:
+    target_uid = resolve_list_target_user(user, all_users=all_users)
     stmt = select(Rule)
-    if all_users:
-        if not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
-    elif include_global:
-        stmt = stmt.where(or_(Rule.user_id == user.id, Rule.user_id.is_(None)))
-    else:
-        stmt = stmt.where(Rule.user_id == user.id)
+    if target_uid is not None:
+        stmt = stmt.where(
+            or_(Rule.user_id == target_uid, Rule.user_id.is_(None))
+            if include_global
+            else Rule.user_id == target_uid
+        )
 
     if only_active:
         stmt = stmt.where(Rule.is_active == True)
@@ -241,41 +245,26 @@ async def import_markdown_rules_endpoint(
                 user_id=user.id,
             )
 
-            if existing is not None:
-                if not request.overwrite_existing:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"Rule '{parsed.name}' already exists.",
-                    )
-                existing.description = parsed.description
-                existing.content = parsed.content
-                existing.trigger_mode = parsed.trigger_mode
-                existing.application_rules = parsed.application_rules
-                existing.file_patterns = parsed.file_patterns or None
-                existing.target_tasks = parsed.target_tasks or None
-                existing.embedding = vec
-                existing.embedding_model = emb_model
-                existing.is_active = parsed.is_active
-                existing.updated_at = datetime.now(UTC)
-                await session.flush()
-                saved.append(existing)
-            else:
-                new_rule = Rule(
-                    user_id=owner_id,
-                    name=parsed.name,
-                    description=parsed.description,
-                    content=parsed.content,
-                    trigger_mode=parsed.trigger_mode,
-                    application_rules=parsed.application_rules,
-                    file_patterns=parsed.file_patterns or None,
-                    target_tasks=parsed.target_tasks or None,
-                    embedding=vec,
-                    embedding_model=emb_model,
-                    is_active=parsed.is_active,
+            if existing is not None and not request.overwrite_existing:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Rule '{parsed.name}' already exists.",
                 )
-                session.add(new_rule)
-                await session.flush()
-                saved.append(new_rule)
+            row = existing or Rule(user_id=owner_id, name=parsed.name)
+            if existing is None:
+                session.add(row)
+            row.description = parsed.description
+            row.content = parsed.content
+            row.trigger_mode = parsed.trigger_mode
+            row.application_rules = parsed.application_rules
+            row.file_patterns = parsed.file_patterns or None
+            row.target_tasks = parsed.target_tasks or None
+            row.embedding = vec
+            row.embedding_model = emb_model
+            row.is_active = parsed.is_active
+            row.updated_at = datetime.now(UTC)
+            await session.flush()
+            saved.append(row)
 
         await session.commit()
         for r in saved:
@@ -294,12 +283,7 @@ async def patch_rule_endpoint(
         rule = await session.get(Rule, rule_id)
         if rule is None:
             raise HTTPException(status_code=404, detail="Rule not found")
-        if rule.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403, detail="Only administrators can modify global rules."
-            )
-        if rule.user_id is not None and rule.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
+        ensure_owner_or_admin(rule.user_id, user, resource="rules")
 
         needs_reembed = False
         if data.name is not None:
@@ -357,12 +341,7 @@ async def delete_rule_endpoint(
         rule = await session.get(Rule, rule_id)
         if rule is None:
             raise HTTPException(status_code=404, detail="Rule not found")
-        if rule.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403, detail="Only administrators can delete global rules."
-            )
-        if rule.user_id is not None and rule.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
+        ensure_owner_or_admin(rule.user_id, user, resource="rules")
 
         await session.delete(rule)
         await session.commit()
@@ -381,8 +360,7 @@ async def export_rule_markdown_endpoint(
         rule = await session.get(Rule, rule_id)
     if rule is None:
         raise HTTPException(status_code=404, detail="Rule not found")
-    if rule.user_id is not None and rule.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+    ensure_owner_or_admin(rule.user_id, user, global_admin_only=False)
 
     md = render_rule_markdown(rule)
     return Response(

@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import (
+    ensure_owner_or_admin,
+    get_current_user,
+    resolve_list_target_user,
+    translate_domain_error,
+)
 from ratatosk.db.models import Hook, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.tools.hooks import (
@@ -96,28 +101,15 @@ async def list_hooks(
     all_users: bool = False,
     user_id: str | None = None,
 ) -> list[HookData]:
+    target_uid = resolve_list_target_user(user, all_users=all_users, user_id=user_id)
     async with async_session_maker() as session:
         stmt = select(Hook)
-        if all_users:
-            if not user.is_admin:
-                raise HTTPException(
-                    status_code=403, detail="Administrator privileges required."
-                )
-        else:
-            target_uid = user.id
-            if user_id and user_id != user.id:
-                if not user.is_admin:
-                    raise HTTPException(
-                        status_code=403, detail="Not enough permissions."
-                    )
-                target_uid = user_id
-
-            if include_global:
-                stmt = stmt.where(
-                    or_(Hook.user_id == target_uid, Hook.user_id.is_(None))
-                )
-            else:
-                stmt = stmt.where(Hook.user_id == target_uid)
+        if target_uid is not None:
+            stmt = stmt.where(
+                or_(Hook.user_id == target_uid, Hook.user_id.is_(None))
+                if include_global
+                else Hook.user_id == target_uid
+            )
 
         if only_active:
             stmt = stmt.where(Hook.is_active.is_(True))
@@ -137,8 +129,7 @@ async def get_hook(
         hook = await session.get(Hook, hook_id)
     if hook is None:
         raise HTTPException(status_code=404, detail="Hook not found.")
-    if hook.user_id is not None and hook.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions.")
+    ensure_owner_or_admin(hook.user_id, user, global_admin_only=False)
     return _to_hook_data(hook)
 
 
@@ -195,13 +186,7 @@ async def update_hook(
         hook = await session.get(Hook, hook_id)
         if hook is None:
             raise HTTPException(status_code=404, detail="Hook not found.")
-        if hook.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can modify global hooks.",
-            )
-        if hook.user_id is not None and hook.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        ensure_owner_or_admin(hook.user_id, user, resource="hooks")
 
         next_name = (
             data.name.strip()
@@ -262,13 +247,7 @@ async def delete_hook(
         hook = await session.get(Hook, hook_id)
         if hook is None:
             raise HTTPException(status_code=404, detail="Hook not found.")
-        if hook.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can delete global hooks.",
-            )
-        if hook.user_id is not None and hook.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        ensure_owner_or_admin(hook.user_id, user, resource="hooks")
         await session.delete(hook)
         await session.commit()
     return {"status": "deleted", "id": hook_id}
@@ -332,8 +311,6 @@ async def resolve_tool_confirmation(
             resolver_is_admin=bool(user.is_admin),
             reason=data.reason,
         )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (KeyError, PermissionError) as exc:
+        raise translate_domain_error(exc) from exc
     return ticket.to_dict()

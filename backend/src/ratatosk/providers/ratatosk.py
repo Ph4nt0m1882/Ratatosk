@@ -445,6 +445,61 @@ class RatatoskProvider(BaseProvider):
 
     # ==================== MULTI-PROVIDER STRUCTURED OUTPUT / INSPECTOR ROUTING ====================
 
+    @staticmethod
+    def extract_structured_model_rows(
+        provider_id: str, raw_models: Any
+    ) -> list[tuple[int, float, int, int, str, dict[str, Any]]]:
+        """Filter and build sortable structured-output model tuples for one provider's catalog."""
+        entries = (
+            list(raw_models.values())
+            if isinstance(raw_models, dict)
+            else list(raw_models or [])
+        )
+        all_ids = {str(e.get("id") or "") for e in entries if isinstance(e, dict)}
+        rows: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            m_id = str(entry.get("id") or "").strip()
+            if not m_id or "text-generation" not in (entry.get("tasks") or []):
+                continue
+            if provider_id == "google" and (
+                m_id.startswith(_DEPRECATED_INSPECTOR_PREFIXES)
+                or entry.get("tier") in ("legacy", "specialized")
+                or not entry.get("features", {}).get("structured_outputs", True)
+                or (m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids)
+                or m_id.endswith("-latest")
+            ):
+                continue
+
+            pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
+            in_p, out_p = pricing.get("input_per_1m"), pricing.get("output_per_1m")
+            if provider_id == "google" and in_p is None and out_p is None:
+                continue
+            f_in, f_out = float(in_p or 0.0), float(out_p or 0.0)
+            combined_cost = round(f_in + f_out, 6)
+            is_free = combined_cost <= 0.0
+            info = {
+                "id": m_id,
+                "display_name": str(entry.get("display_name") or m_id),
+                "provider": provider_id,
+                "input_price_per_1m": f_in,
+                "output_price_per_1m": f_out,
+                "is_free": is_free,
+                "is_builtin": False,
+            }
+            rows.append(
+                (
+                    1 if is_free else 0,
+                    combined_cost,
+                    0 if entry.get("is_recommended") else 1,
+                    int(entry.get("rank", 999)),
+                    m_id,
+                    info,
+                )
+            )
+        return rows
+
     async def list_structured_models(
         self, *, force_update: bool = False
     ) -> list[dict[str, Any]]:
@@ -462,58 +517,9 @@ class RatatoskProvider(BaseProvider):
             except Exception:  # noqa: BLE001
                 continue
 
-            entries = (
-                list(raw_models.values())
-                if isinstance(raw_models, dict)
-                else list(raw_models or [])
-            )
-            all_ids = {str(e.get("id") or "") for e in entries if isinstance(e, dict)}
-            for entry in entries:
-                if not isinstance(entry, dict):
-                    continue
-                m_id = str(entry.get("id") or "").strip()
-                if not m_id:
-                    continue
-                if sub_p.provider_id == "google":
-                    if m_id.startswith(_DEPRECATED_INSPECTOR_PREFIXES):
-                        continue
-                    if entry.get("tier") in ("legacy", "specialized"):
-                        continue
-                    if not entry.get("features", {}).get("structured_outputs", True):
-                        continue
-                    if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
-                        continue
-                    if m_id.endswith("-latest"):
-                        continue
-                tasks = entry.get("tasks") or []
-                if "text-generation" not in tasks:
-                    continue
-
-                pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
-                in_p = pricing.get("input_per_1m")
-                out_p = pricing.get("output_per_1m")
-                if sub_p.provider_id == "google" and in_p is None and out_p is None:
-                    continue
-                f_in = float(in_p or 0.0)
-                f_out = float(out_p or 0.0)
-                combined_cost = round(f_in + f_out, 6)
-                is_free = combined_cost <= 0.0
-
-                # Group 0: cheapest paid external models first; Group 1: free / self-hosted external models
-                price_group = 1 if is_free else 0
-                rec_prio = 0 if entry.get("is_recommended") else 1
-                rank = int(entry.get("rank", 999))
-                info = {
-                    "id": m_id,
-                    "display_name": str(entry.get("display_name") or m_id),
-                    "provider": sub_p.provider_id,
-                    "input_price_per_1m": f_in,
-                    "output_price_per_1m": f_out,
-                    "is_free": is_free,
-                    "is_builtin": False,
-                }
-                sortable.append((price_group, combined_cost, rec_prio, rank, m_id, info))
-                self._models_cache[m_id] = sub_p
+            for row in self.extract_structured_model_rows(sub_p.provider_id, raw_models):
+                sortable.append(row)
+                self._models_cache[row[4]] = sub_p
 
         sortable.sort(key=lambda item: item[:5])
         results = [item[5] for item in sortable]

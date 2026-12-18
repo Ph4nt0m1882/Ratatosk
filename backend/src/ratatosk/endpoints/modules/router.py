@@ -12,7 +12,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
 from ratatosk.core.policies import resolve_user_policy
-from ratatosk.core.security import encrypt_secret, get_current_user
+from ratatosk.core.security import (
+    encrypt_secret,
+    ensure_owner_or_admin,
+    get_current_user,
+    translate_domain_error,
+)
 from ratatosk.db.models import RatatoskModule, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.modules import module_registry, redact_credentials
@@ -183,10 +188,8 @@ async def create_builtin_module_instance_endpoint(
             credentials=data.credentials,
             is_active=data.is_active,
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (LookupError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
     return _to_module_data(row)
 
 
@@ -221,10 +224,8 @@ async def install_module_zip_endpoint(
             is_active=is_active,
             auto_wrap_declarative=auto_wrap_declarative,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (PermissionError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
     return _to_module_data(row)
 
 
@@ -251,18 +252,21 @@ async def install_module_url_endpoint(
             is_active=data.is_active,
             auto_wrap_declarative=data.auto_wrap_declarative,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502, detail=f"Failed to download module URL: {exc}"
-        ) from exc
+    except (PermissionError, ValueError, httpx.HTTPError) as exc:
+        raise translate_domain_error(exc) from exc
     return _to_module_data(row)
 
 
 # ==================== INSTANCE ROUTES ====================
+
+
+async def _resolve_instance_or_http(instance_id: str, user: User):
+    try:
+        return await module_registry.get_instance_and_runtime(
+            instance_id, user_id=user.id, is_admin=bool(user.is_admin)
+        )
+    except (LookupError, PermissionError) as exc:
+        raise translate_domain_error(exc) from exc
 
 
 @router.get("/{instance_id}")
@@ -270,14 +274,7 @@ async def get_module_instance_endpoint(
     instance_id: str,
     user: Annotated[User, Depends(get_current_user)],
 ) -> dict[str, Any]:
-    try:
-        row, _ctx, _rt = await module_registry.get_instance_and_runtime(
-            instance_id, user_id=user.id, is_admin=bool(user.is_admin)
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    row, _ctx, _rt = await _resolve_instance_or_http(instance_id, user)
     return _to_module_data(row)
 
 
@@ -292,17 +289,14 @@ async def update_module_instance_endpoint(
         if row is None:
             raise HTTPException(status_code=404, detail="Module instance not found.")
         await _enforce_module_manage_policy(user, is_global=(row.user_id is None))
-        if row.user_id is not None and row.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        ensure_owner_or_admin(row.user_id, user, resource="modules")
 
         if data.name is not None and data.name.strip():
             row.name = data.name.strip()[:150]
         if data.is_active is not None:
             row.is_active = data.is_active
         if data.config is not None:
-            merged_cfg = dict(row.config or {})
-            merged_cfg.update(data.config)
-            row.config = merged_cfg
+            row.config = {**(row.config or {}), **data.config}
         if data.credentials is not None:
             merged_creds = dict(row.credentials or {})
             for k, v in data.credentials.items():
@@ -329,8 +323,7 @@ async def delete_module_instance_endpoint(
     if row is None:
         raise HTTPException(status_code=404, detail="Module instance not found.")
     await _enforce_module_manage_policy(user, is_global=(row.user_id is None))
-    if row.user_id is not None and row.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions.")
+    ensure_owner_or_admin(row.user_id, user, resource="modules")
 
     await module_registry.delete_module_instance(instance_id)
     return {"status": "deleted", "id": instance_id}
@@ -342,15 +335,7 @@ async def test_module_instance_endpoint(
     user: Annotated[User, Depends(get_current_user)],
 ) -> dict[str, Any]:
     """Run health/capability diagnostics on a module instance (e.g. probe MLflow server)."""
-    try:
-        _row, ctx, rt = await module_registry.get_instance_and_runtime(
-            instance_id, user_id=user.id, is_admin=bool(user.is_admin)
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-
+    _row, ctx, rt = await _resolve_instance_or_http(instance_id, user)
     if rt is None:
         return {
             "ok": True,
@@ -371,15 +356,7 @@ async def run_module_action_endpoint(
     user: Annotated[User, Depends(get_current_user)],
 ) -> dict[str, Any]:
     """Dispatch a custom backend action exposed by a module (games, media generators, connectors)."""
-    try:
-        _row, ctx, rt = await module_registry.get_instance_and_runtime(
-            instance_id, user_id=user.id, is_admin=bool(user.is_admin)
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-
+    _row, ctx, rt = await _resolve_instance_or_http(instance_id, user)
     if not ctx.is_active:
         raise HTTPException(status_code=409, detail="Module instance is inactive.")
     if rt is None:
@@ -389,10 +366,8 @@ async def run_module_action_endpoint(
         )
     try:
         return await rt.handle_action(ctx, action, data.payload)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (LookupError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
 
 
 @router.get("/{instance_id}/assets/{asset_path:path}")
@@ -409,13 +384,7 @@ async def serve_module_ui_asset_endpoint(
             user_id=user.id,
             is_admin=bool(user.is_admin),
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (LookupError, FileNotFoundError, PermissionError, ValueError) as exc:
+        raise translate_domain_error(exc) from exc
 
     return Response(content=data, media_type=mime_type)

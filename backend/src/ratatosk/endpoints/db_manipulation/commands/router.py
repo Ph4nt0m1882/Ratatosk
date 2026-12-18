@@ -6,7 +6,11 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import (
+    ensure_owner_or_admin,
+    get_current_user,
+    resolve_list_target_user,
+)
 from ratatosk.db.models import Command, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.providers.customizations_context import (
@@ -76,14 +80,14 @@ async def list_commands_endpoint(
     include_global: bool = True,
     all_users: bool = False,
 ) -> list[CommandData]:
+    target_uid = resolve_list_target_user(user, all_users=all_users)
     stmt = select(Command)
-    if all_users:
-        if not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
-    elif include_global:
-        stmt = stmt.where(or_(Command.user_id == user.id, Command.user_id.is_(None)))
-    else:
-        stmt = stmt.where(Command.user_id == user.id)
+    if target_uid is not None:
+        stmt = stmt.where(
+            or_(Command.user_id == target_uid, Command.user_id.is_(None))
+            if include_global
+            else Command.user_id == target_uid
+        )
 
     if only_active:
         stmt = stmt.where(Command.is_active == True)
@@ -166,29 +170,20 @@ async def import_markdown_commands_endpoint(
                 )
             ).scalar_one_or_none()
 
-            if existing is not None:
-                if not request.overwrite_existing:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"Command '/{parsed.name}' already exists.",
-                    )
-                existing.description = parsed.description
-                existing.content = parsed.content
-                existing.is_active = parsed.is_active
-                existing.updated_at = datetime.now(UTC)
-                await session.flush()
-                saved.append(existing)
-            else:
-                new_cmd = Command(
-                    user_id=owner_id,
-                    name=parsed.name,
-                    description=parsed.description,
-                    content=parsed.content,
-                    is_active=parsed.is_active,
+            if existing is not None and not request.overwrite_existing:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Command '/{parsed.name}' already exists.",
                 )
-                session.add(new_cmd)
-                await session.flush()
-                saved.append(new_cmd)
+            row = existing or Command(user_id=owner_id, name=parsed.name)
+            if existing is None:
+                session.add(row)
+            row.description = parsed.description
+            row.content = parsed.content
+            row.is_active = parsed.is_active
+            row.updated_at = datetime.now(UTC)
+            await session.flush()
+            saved.append(row)
 
         await session.commit()
         for c in saved:
@@ -207,13 +202,7 @@ async def patch_command_endpoint(
         cmd = await session.get(Command, command_id)
         if cmd is None:
             raise HTTPException(status_code=404, detail="Command not found")
-        if cmd.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can modify global commands.",
-            )
-        if cmd.user_id is not None and cmd.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
+        ensure_owner_or_admin(cmd.user_id, user, resource="commands")
 
         if data.name is not None:
             cmd.name = normalize_customization_slug(data.name, fallback="command")
@@ -239,13 +228,7 @@ async def delete_command_endpoint(
         cmd = await session.get(Command, command_id)
         if cmd is None:
             raise HTTPException(status_code=404, detail="Command not found")
-        if cmd.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can delete global commands.",
-            )
-        if cmd.user_id is not None and cmd.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
+        ensure_owner_or_admin(cmd.user_id, user, resource="commands")
 
         await session.delete(cmd)
         await session.commit()
@@ -264,8 +247,7 @@ async def export_command_markdown_endpoint(
         cmd = await session.get(Command, command_id)
     if cmd is None:
         raise HTTPException(status_code=404, detail="Command not found")
-    if cmd.user_id is not None and cmd.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+    ensure_owner_or_admin(cmd.user_id, user, global_admin_only=False)
 
     md = render_command_markdown(cmd)
     return Response(

@@ -34,6 +34,7 @@ from ratatosk.providers.customizations_context import normalize_customization_sl
 from ratatosk.providers.skills import (
     SkillFileSummary,
     UnifiedSkillView,
+    build_skill_file_summaries,
     compute_bundle_hash,
     fetch_files_from_url,
     guess_mime_type,
@@ -267,6 +268,31 @@ def _mlflow_http_error(resp: httpx.Response, context: str) -> RuntimeError:
     )
 
 
+def _extract_list(payload: Any, *keys: str) -> list[Any]:
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for k in keys:
+            val = payload.get(k)
+            if val:
+                return val
+    return []
+
+
+def _test_fail(
+    ctx: ModuleContext, error: str, *, include_name: bool = False
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "ok": False,
+        "module_id": ctx.module_id,
+        "instance_id": ctx.instance_id,
+        "error": error,
+    }
+    if include_name:
+        out["name"] = ctx.name
+    return out
+
+
 class MLflowModuleRuntime(BaseModuleRuntime):
     """HTTP-only federated MLflow connector (zero heavy mlflow SDK dependency required)."""
 
@@ -425,21 +451,16 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                 if r_ver.status_code == 200:
                     server_version = r_ver.text.strip()[:64]
                 elif r_ver.status_code in (401, 403):
-                    return {
-                        "ok": False,
-                        "module_id": ctx.module_id,
-                        "instance_id": ctx.instance_id,
-                        "error": f"Authentication failed (HTTP {r_ver.status_code}). Check credentials.",
-                    }
+                    return _test_fail(
+                        ctx,
+                        f"Authentication failed (HTTP {r_ver.status_code}). Check credentials.",
+                    )
                 else:
                     r_health = await client.get("/health")
                     if r_health.status_code >= 500:
-                        return {
-                            "ok": False,
-                            "module_id": ctx.module_id,
-                            "instance_id": ctx.instance_id,
-                            "error": f"MLflow server returned HTTP {r_health.status_code}",
-                        }
+                        return _test_fail(
+                            ctx, f"MLflow server returned HTTP {r_health.status_code}"
+                        )
 
                 # 2. Check native MLflow 3 Skill Registry
                 r_skills = await client.get(
@@ -447,20 +468,12 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                 )
                 if r_skills.status_code == 200:
                     skills_api_native = True
-                    payload = r_skills.json()
-                    raw_items = (
-                        payload
-                        if isinstance(payload, list)
-                        else payload.get("skills") or payload.get("items") or []
-                    )
-                    skills_count = len(raw_items)
+                    skills_count = len(_extract_list(r_skills.json(), "skills", "items"))
                 elif r_skills.status_code in (401, 403):
-                    return {
-                        "ok": False,
-                        "module_id": ctx.module_id,
-                        "instance_id": ctx.instance_id,
-                        "error": f"Authentication failed (HTTP {r_skills.status_code}). Check credentials.",
-                    }
+                    return _test_fail(
+                        ctx,
+                        f"Authentication failed (HTTP {r_skills.status_code}). Check credentials.",
+                    )
                 elif r_skills.status_code == 404:
                     warnings.append(
                         "Native /api/3.0/mlflow/skills not detected on this server; "
@@ -477,8 +490,7 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                     params={"max_results": 200},
                 )
                 if r_models.status_code == 200:
-                    rm_list = r_models.json().get("registered_models") or []
-                    for rm in rm_list:
+                    for rm in r_models.json().get("registered_models") or []:
                         tags = _tags_to_dict(rm.get("tags"))
                         if tags.get("ratatosk.kind") == "skill":
                             if not skills_api_native:
@@ -488,12 +500,10 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                         else:
                             models_count += 1
                 elif r_models.status_code in (401, 403):
-                    return {
-                        "ok": False,
-                        "module_id": ctx.module_id,
-                        "instance_id": ctx.instance_id,
-                        "error": f"Authentication failed on MLflow API (HTTP {r_models.status_code}).",
-                    }
+                    return _test_fail(
+                        ctx,
+                        f"Authentication failed on MLflow API (HTTP {r_models.status_code}).",
+                    )
 
                 # 4. Check dedicated Prompt Registry endpoint if available
                 if prompts_count == 0:
@@ -503,24 +513,14 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                             json={"max_results": 100},
                         )
                         if r_prompts.status_code == 200:
-                            p_data = r_prompts.json()
-                            p_list = (
-                                p_data
-                                if isinstance(p_data, list)
-                                else p_data.get("prompts") or []
+                            prompts_count = len(
+                                _extract_list(r_prompts.json(), "prompts")
                             )
-                            prompts_count = len(p_list)
                     except Exception:  # noqa: BLE001
                         pass
 
         except Exception as exc:  # noqa: BLE001
-            return {
-                "ok": False,
-                "module_id": ctx.module_id,
-                "instance_id": ctx.instance_id,
-                "name": ctx.name,
-                "error": str(exc),
-            }
+            return _test_fail(ctx, str(exc), include_name=True)
 
         return {
             "ok": True,
@@ -538,6 +538,42 @@ class MLflowModuleRuntime(BaseModuleRuntime):
 
     # ==================== SKILLS FEDERATION ====================
 
+    @staticmethod
+    def _build_skill_view(
+        ctx: ModuleContext,
+        *,
+        name: str,
+        description: str | None,
+        version: str,
+        source_url: str,
+        content_hash: str,
+        frontmatter: dict[str, Any],
+        files: list[SkillFileSummary],
+        is_active: bool = True,
+        created_at: datetime | None = None,
+        updated_at: datetime | None = None,
+    ) -> UnifiedSkillView:
+        return UnifiedSkillView(
+            id=f"module:{ctx.instance_id}:{name}",
+            name=name,
+            description=description,
+            version=version,
+            is_global=ctx.is_global,
+            user_id=ctx.user_id,
+            is_active=is_active,
+            storage=ctx.storage_key,
+            storage_label=ctx.name,
+            module_id=ctx.module_id,
+            module_instance_id=ctx.instance_id,
+            read_only=False,
+            source_url=source_url,
+            content_hash=content_hash,
+            frontmatter=frontmatter,
+            files=files,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
     def _native_skill_dict_to_view(
         self,
         ctx: ModuleContext,
@@ -550,52 +586,34 @@ class MLflowModuleRuntime(BaseModuleRuntime):
         )
         desc = raw.get("description")
         version = str(raw.get("version") or raw.get("latest_version") or "1")
-        tags = _tags_to_dict(raw.get("tags"))
-        aliases = _aliases_to_dict(raw.get("aliases"))
         status = str(raw.get("status") or "active").lower()
 
         raw_files: dict[str, bytes] = {}
         if known_files:
-            raw_files = {sanitize_relative_path(k): bytes(v) for k, v in known_files.items()}
+            raw_files = {
+                sanitize_relative_path(k): bytes(v) for k, v in known_files.items()
+            }
         elif raw.get("files"):
             raw_files = _decode_files_payload(raw.get("files"))
         elif raw.get("content"):
             raw_files = {"SKILL.md": str(raw["content"]).encode("utf-8")}
 
-        file_summaries = [
+        file_summaries = build_skill_file_summaries(raw_files) or [
             SkillFileSummary(
-                relative_path=rel,
-                mime_type=guess_mime_type(rel),
-                file_size=len(b),
-                sha256=sha256_bytes(b),
-                is_entrypoint=(rel == "SKILL.md"),
+                relative_path="SKILL.md",
+                mime_type="text/markdown",
+                file_size=0,
+                sha256="",
+                is_entrypoint=True,
             )
-            for rel, b in sorted(raw_files.items())
         ]
-        if not file_summaries:
-            file_summaries = [
-                SkillFileSummary(
-                    relative_path="SKILL.md",
-                    mime_type="text/markdown",
-                    file_size=0,
-                    sha256="",
-                    is_entrypoint=True,
-                )
-            ]
 
-        return UnifiedSkillView(
-            id=f"module:{ctx.instance_id}:{name}",
+        return self._build_skill_view(
+            ctx,
             name=name,
             description=str(desc).strip() if desc else None,
             version=version,
-            is_global=ctx.is_global,
-            user_id=ctx.user_id,
             is_active=(status != "deleted"),
-            storage=ctx.storage_key,
-            storage_label=ctx.name,
-            module_id=ctx.module_id,
-            module_instance_id=ctx.instance_id,
-            read_only=False,
             source_url=f"{self._base_url(ctx)}/api/3.0/mlflow/skills/{self._skill_path_segment(ctx, name)}",
             content_hash=(
                 str(raw.get("digest"))
@@ -607,8 +625,8 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                 "mlflow_status": status,
                 "mlflow_source_type": raw.get("source_type"),
                 "mlflow_source": raw.get("source"),
-                "mlflow_aliases": aliases,
-                "mlflow_tags": tags,
+                "mlflow_aliases": _aliases_to_dict(raw.get("aliases")),
+                "mlflow_tags": _tags_to_dict(raw.get("tags")),
                 "organization": raw.get("organization") or self._org(ctx) or None,
             },
             files=file_summaries,
@@ -623,60 +641,41 @@ class MLflowModuleRuntime(BaseModuleRuntime):
         if tags.get("ratatosk.kind") != "skill":
             return None
         rm_name = str(rm.get("name") or "")
-        slug = tags.get("ratatosk.skill_name") or rm_name.removeprefix(
-            _FALLBACK_MODEL_PREFIX
+        slug = normalize_customization_slug(
+            tags.get("ratatosk.skill_name")
+            or rm_name.removeprefix(_FALLBACK_MODEL_PREFIX),
+            fallback="skill",
         )
-        slug = normalize_customization_slug(slug, fallback="skill")
         desc = tags.get("ratatosk.description") or rm.get("description") or None
         version = tags.get("ratatosk.version") or "1.0.0"
 
         files_map: dict[str, bytes] = {}
         latest_versions = rm.get("latest_versions") or []
-        if latest_versions and isinstance(latest_versions[0], dict):
-            lv_tags = _tags_to_dict(latest_versions[0].get("tags"))
-            if "ratatosk.files_json" in lv_tags:
+        candidate_tag_maps = [
+            *([_tags_to_dict(latest_versions[0].get("tags"))] if latest_versions and isinstance(latest_versions[0], dict) else []),
+            tags,
+        ]
+        for tmap in candidate_tag_maps:
+            if "ratatosk.files_json" in tmap:
                 try:
-                    files_map = _decode_files_payload(
-                        json.loads(lv_tags["ratatosk.files_json"])
-                    )
+                    files_map = _decode_files_payload(json.loads(tmap["ratatosk.files_json"]))
+                    if files_map:
+                        break
                 except Exception:  # noqa: BLE001
                     pass
-        if not files_map and "ratatosk.files_json" in tags:
-            try:
-                files_map = _decode_files_payload(json.loads(tags["ratatosk.files_json"]))
-            except Exception:  # noqa: BLE001
-                pass
 
-        file_summaries = [
-            SkillFileSummary(
-                relative_path=rel,
-                mime_type=guess_mime_type(rel),
-                file_size=len(b),
-                sha256=sha256_bytes(b),
-                is_entrypoint=(rel == "SKILL.md"),
-            )
-            for rel, b in sorted(files_map.items())
-        ]
-        return UnifiedSkillView(
-            id=f"module:{ctx.instance_id}:{slug}",
+        return self._build_skill_view(
+            ctx,
             name=slug,
             description=str(desc).strip() if desc else None,
             version=version,
-            is_global=ctx.is_global,
-            user_id=ctx.user_id,
-            is_active=True,
-            storage=ctx.storage_key,
-            storage_label=ctx.name,
-            module_id=ctx.module_id,
-            module_instance_id=ctx.instance_id,
-            read_only=False,
             source_url=f"{self._base_url(ctx)}/#/models/{quote(rm_name, safe='')}",
             content_hash=compute_bundle_hash(files_map) if files_map else version,
             frontmatter={
                 "mlflow_model_name": rm_name,
                 "mlflow_mode": "model_registry_fallback",
             },
-            files=file_summaries,
+            files=build_skill_file_summaries(files_map),
             created_at=_ms_to_dt(rm.get("creation_timestamp")),
             updated_at=_ms_to_dt(rm.get("last_updated_timestamp")),
         )
@@ -696,12 +695,7 @@ class MLflowModuleRuntime(BaseModuleRuntime):
         async with self._build_client(ctx) as client:
             r = await client.get("/api/3.0/mlflow/skills", params=params)
             if r.status_code == 200:
-                payload = r.json()
-                raw_items = (
-                    payload
-                    if isinstance(payload, list)
-                    else payload.get("skills") or payload.get("items") or []
-                )
+                raw_items = _extract_list(r.json(), "skills", "items")
                 views = [
                     self._native_skill_dict_to_view(ctx, item)
                     for item in raw_items
@@ -929,36 +923,18 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                 elif r_create.status_code >= 400:
                     raise _mlflow_http_error(r_create, "registered-models/create")
 
-                file_summaries = [
-                    SkillFileSummary(
-                        relative_path=rel,
-                        mime_type=guess_mime_type(rel),
-                        file_size=len(b),
-                        sha256=sha256_bytes(b),
-                        is_entrypoint=(rel == "SKILL.md"),
-                    )
-                    for rel, b in sorted(clean_files.items())
-                ]
-                return UnifiedSkillView(
-                    id=f"module:{ctx.instance_id}:{slug}",
+                return self._build_skill_view(
+                    ctx,
                     name=slug,
                     description=eff_desc,
                     version=eff_ver,
-                    is_global=ctx.is_global,
-                    user_id=ctx.user_id,
-                    is_active=True,
-                    storage=ctx.storage_key,
-                    storage_label=ctx.name,
-                    module_id=ctx.module_id,
-                    module_instance_id=ctx.instance_id,
-                    read_only=False,
                     source_url=f"{self._base_url(ctx)}/#/models/{quote(rm_name, safe='')}",
                     content_hash=compute_bundle_hash(clean_files),
                     frontmatter={
                         "mlflow_model_name": rm_name,
                         "mlflow_mode": "model_registry_fallback",
                     },
-                    files=file_summaries,
+                    files=build_skill_file_summaries(clean_files),
                     updated_at=datetime.now(UTC),
                 )
 
@@ -992,11 +968,7 @@ class MLflowModuleRuntime(BaseModuleRuntime):
                     json={"max_results": 200},
                 )
                 if r.status_code == 200:
-                    data = r.json()
-                    items = (
-                        data if isinstance(data, list) else data.get("prompts") or []
-                    )
-                    for item in items:
+                    for item in _extract_list(r.json(), "prompts"):
                         if not isinstance(item, dict):
                             continue
                         prompts_out.append(

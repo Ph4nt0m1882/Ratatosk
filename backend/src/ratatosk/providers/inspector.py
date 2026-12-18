@@ -28,13 +28,6 @@ CATALOG_TOP_K = 25
 CATALOG_MIN_SCORE = 0.22
 MAX_CORE_FACETS = 4
 
-FALLBACK_INSPECTOR_MODELS = (
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash-lite",
-    "gemini-4-hydrogen",
-)
-DEPRECATED_PREFIXES = ("gemini-2.5-", "gemini-2.0-", "gemini-1.5-")
-
 
 class PersonaOperation(BaseModel):
     action: Literal["create", "update", "delete"]
@@ -109,128 +102,38 @@ def _merge_items(existing: Sequence[str], incoming: Sequence[str]) -> list[str]:
     return _dedup_clean_items([*(existing or []), *(incoming or [])])
 
 
-def _sort_inspector_entries(
-    entries: Sequence[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Sort eligible inspector models: cheapest paid first, free/local external next, Ratatosk built-in last."""
-    builtins = [e for e in entries if e.get("is_builtin")]
-    externals = [e for e in entries if not e.get("is_builtin")]
-
-    def _sort_key(e: dict[str, Any]) -> tuple[int, float, str]:
-        f_in = float(e.get("input_price_per_1m") or 0.0)
-        f_out = float(e.get("output_price_per_1m") or 0.0)
-        combined = round(f_in + f_out, 6)
-        is_free = bool(e.get("is_free", combined <= 0.0))
-        return (1 if is_free else 0, combined, str(e.get("id") or ""))
-
-    externals.sort(key=_sort_key)
-    return [*externals, *builtins]
-
-
 def list_eligible_inspector_models() -> list[dict[str, Any]]:
     """Synchronously return eligible structured-output models across active providers + built-in fallback."""
     from ratatosk.providers import provider
 
     provider._ensure_providers_fresh()
-    collected: list[dict[str, Any]] = []
+    sortable: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
     seen_ids: set[str] = set()
 
-    # 1. Google cached registry models (when Google provider is active or registry cached)
     try:
         from ratatosk.providers.google.provider import get_google_models_registry
 
         registry = get_google_models_registry(force_update=False)
-        raw_models = registry.get("models", {}) if isinstance(registry, dict) else {}
-        if isinstance(raw_models, dict) and raw_models:
-            all_ids = {
-                str(e.get("id") or "")
-                for e in raw_models.values()
-                if isinstance(e, dict)
-            }
-            sortable: list[tuple[int, float, int, int, str, dict[str, Any]]] = []
-            for entry in raw_models.values():
-                if not isinstance(entry, dict):
-                    continue
-                m_id = str(entry.get("id") or "").strip()
-                if not m_id or m_id.startswith(DEPRECATED_PREFIXES):
-                    continue
-                if entry.get("tier") in ("legacy", "specialized"):
-                    continue
-                if "text-generation" not in (entry.get("tasks") or []):
-                    continue
-                if not entry.get("features", {}).get("structured_outputs", True):
-                    continue
-                if m_id.endswith("-preview") and m_id.removesuffix("-preview") in all_ids:
-                    continue
-                if m_id.endswith("-latest"):
-                    continue
-
-                pricing = entry.get("pricing") or {}
-                in_p = pricing.get("input_per_1m")
-                out_p = pricing.get("output_per_1m")
-                if in_p is None and out_p is None:
-                    continue
-                f_in = float(in_p or 0.0)
-                f_out = float(out_p or 0.0)
-                combined_cost = round(f_in + f_out, 6)
-                is_free = combined_cost <= 0.0
-
-                info = {
-                    "id": m_id,
-                    "display_name": str(entry.get("display_name") or m_id),
-                    "provider": "google",
-                    "input_price_per_1m": f_in,
-                    "output_price_per_1m": f_out,
-                    "is_free": is_free,
-                    "is_builtin": False,
-                }
-                sortable.append(
-                    (
-                        1 if is_free else 0,
-                        combined_cost,
-                        0 if entry.get("is_recommended") else 1,
-                        int(entry.get("rank", 999)),
-                        m_id,
-                        info,
-                    )
-                )
-            sortable.sort(key=lambda item: item[:5])
-            for item in sortable:
-                collected.append(item[5])
-                seen_ids.add(item[5]["id"])
+        raw_google = registry.get("models", {}) if isinstance(registry, dict) else {}
+        for row in provider.extract_structured_model_rows("google", raw_google):
+            sortable.append(row)
+            seen_ids.add(row[4])
     except Exception:  # noqa: BLE001
         pass
 
-    # 2. Cached models from any active OpenAI-compatible / other structured-output subproviders
     for sub_p in provider._subproviders:
         if sub_p.provider_id == "google" or not sub_p.supports_structured_output:
             continue
         cached = getattr(sub_p, "_models_cache", {}) or {}
-        for m_id, entry in cached.items():
-            if not isinstance(entry, dict) or m_id in seen_ids:
-                continue
-            if "text-generation" not in (entry.get("tasks") or []):
-                continue
-            pricing = entry.get("pricing") if isinstance(entry.get("pricing"), dict) else {}
-            f_in = float(pricing.get("input_per_1m") or 0.0)
-            f_out = float(pricing.get("output_per_1m") or 0.0)
-            is_free = round(f_in + f_out, 6) <= 0.0
-            collected.append(
-                {
-                    "id": m_id,
-                    "display_name": str(entry.get("display_name") or m_id),
-                    "provider": sub_p.provider_id,
-                    "input_price_per_1m": f_in,
-                    "output_price_per_1m": f_out,
-                    "is_free": is_free,
-                    "is_builtin": False,
-                }
-            )
-            seen_ids.add(m_id)
+        for row in provider.extract_structured_model_rows(sub_p.provider_id, cached):
+            if row[4] not in seen_ids:
+                sortable.append(row)
+                seen_ids.add(row[4])
 
-    collected = _sort_inspector_entries(collected)
-    collected.append(provider.builtin_inspector_model_entry())
-    return collected
+    sortable.sort(key=lambda item: item[:5])
+    results = [item[5] for item in sortable]
+    results.append(provider.builtin_inspector_model_entry())
+    return results
 
 
 async def list_eligible_inspector_models_async(

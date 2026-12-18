@@ -9,7 +9,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
-from sqlalchemy import select
 
 _REAL_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
 
@@ -19,11 +18,6 @@ from ratatosk.core.dynamic_settings import (
     dynamic_settings,
 )
 from ratatosk.core.policies import EffectiveAccessPolicy, resolve_user_policy_by_id
-from ratatosk.db.history import save_message
-from ratatosk.db.models import Attachment
-from ratatosk.db.session import async_session_maker
-from ratatosk.db.usage import link_usage_logs_to_message, record_usage_log
-from ratatosk.file_manager import FileStorageManager
 from ratatosk.providers.instant_context import InstantContext
 from ratatosk.providers.provider import (
     BaseProvider,
@@ -34,9 +28,10 @@ from ratatosk.providers.provider import (
     StandardSearchMode,
     StructuredGenerationResult,
     TModel,
+    collect_tool_result_events,
+    load_message_attachments,
 )
 from ratatosk.providers.schemas import (
-    AttachmentEvent,
     DoneEvent,
     ErrorEvent,
     ImageProgressEvent,
@@ -47,7 +42,6 @@ from ratatosk.providers.schemas import (
     TextEvent,
     ThinkingEvent,
     ToolCallEvent,
-    ToolResultEvent,
 )
 from ratatosk.tools import (
     GENERATE_IMAGE_TOOL_NAME,
@@ -249,52 +243,11 @@ async def _build_openai_attachment_parts(
     supports_vision: bool = True,
 ) -> tuple[list[dict[str, Any]], list[SourceItem]]:
     """Load attachments and convert them to OpenAI multimodal content blocks + SourceItems."""
-    if not attachments:
-        return [], []
-
-    att_entries: list[tuple[str, str]] = []
-    for a in attachments:
-        if isinstance(a, dict):
-            aid = a.get("id") or a.get("attachment_id")
-            if aid:
-                att_entries.append((str(aid), str(a.get("filename") or "attachment")))
-    if not att_entries:
-        return [], []
-
-    att_ids = [aid for aid, _ in att_entries]
-    async with async_session_maker() as session:
-        rows = (
-            (
-                await session.execute(
-                    select(Attachment).where(Attachment.id.in_(att_ids))
-                )
-            )
-            .scalars()
-            .all()
-        )
-    by_id = {r.id: r for r in rows}
-    storage = FileStorageManager()
+    loaded, sources = await load_message_attachments(attachments)
     parts: list[dict[str, Any]] = []
-    sources: list[SourceItem] = []
-
-    for aid, filename in att_entries:
-        att = by_id.get(aid)
-        if att is None:
-            continue
-        sources.append(
-            SourceItem(
-                kind="attachment",
-                title=filename,
-                attachment_id=att.id,
-                url=att.external_uri,
-                mime_type=att.mime_type,
-            )
-        )
+    for att, filename, raw_bytes in loaded:
         mime = (att.mime_type or "application/octet-stream").lower()
-        if att.file_path and storage.path_exists(att.file_path):
-            raw_bytes = await asyncio.to_thread(
-                storage.resolve_path(att.file_path).read_bytes
-            )
+        if raw_bytes is not None:
             if mime.startswith("image/") and supports_vision:
                 b64 = base64.b64encode(raw_bytes).decode("ascii")
                 parts.append(
@@ -1158,41 +1111,15 @@ class OpenAICompatibleProvider(BaseProvider):
                             for post_ev in post_hook_events:
                                 yield post_ev
 
-                        tool_calls_saved.append(
-                            {
-                                "type": "tool_response",
-                                "id": call_id,
-                                "name": call_name,
-                                "result": exec_res.output,
-                            }
-                        )
-                        yield ToolResultEvent(
-                            id=call_id, name=call_name, result=exec_res.output
-                        )
-
-                        for att_info in exec_res.attachments:
-                            stream_offset = len(full_message)
-                            assistant_attachments.append(
-                                {
-                                    "id": att_info.id,
-                                    "filename": att_info.filename,
-                                    "mime_type": att_info.mime_type,
-                                    "insert_offset": stream_offset,
-                                }
-                            )
-                            yield AttachmentEvent(
-                                id=att_info.id,
-                                filename=att_info.filename,
-                                mime_type=att_info.mime_type,
-                                is_generated=att_info.is_generated,
-                                external_uri=att_info.external_uri,
-                                insert_offset=stream_offset,
-                                cost=att_info.cost,
-                                currency=att_info.currency,
-                                input_tokens=att_info.input_tokens,
-                                output_tokens=att_info.output_tokens,
-                                model=att_info.model,
-                            )
+                        for ev in collect_tool_result_events(
+                            call_id=call_id,
+                            call_name=call_name,
+                            exec_res=exec_res,
+                            stream_offset=len(full_message),
+                            tool_calls_saved=tool_calls_saved,
+                            assistant_attachments=assistant_attachments,
+                        ):
+                            yield ev
 
                         tool_result_messages.append(
                             {
@@ -1245,104 +1172,27 @@ class OpenAICompatibleProvider(BaseProvider):
         if got_any_chunk and user_id is not None:
             if tool_ctx is not None and tool_ctx.conversation_id:
                 conversation_id = tool_ctx.conversation_id
-            user_msg = messages[-1] if messages else {}
-            conversation_id, user_msg_id = await save_message(
-                user_id=user_id,
-                conversation_id=conversation_id,
-                role=user_msg.get("role", "user"),
-                model=resolved_namespaced_model,
-                content=user_msg.get("content", ""),
-                parts=user_msg.get("parts"),
-                token_count=input_tokens,
-                cost=input_cost,
-                attachments=user_msg.get("attachments"),
-            )
-
-            persisted_message = full_message
-            unreferenced_atts = [
-                a
-                for a in assistant_attachments
-                if f"attachment://{a['id']}" not in persisted_message
-            ]
-            for att_entry in sorted(
-                unreferenced_atts,
-                key=lambda x: int(x.get("insert_offset") or 0),
-                reverse=True,
-            ):
-                aid = att_entry["id"]
-                label = str(
-                    att_entry.get("label") or att_entry.get("filename") or "attachment"
-                )
-                is_img = str(att_entry.get("mime_type") or "").startswith("image/")
-                tag = (
-                    f"![{label}](attachment://{aid})"
-                    if is_img
-                    else f"[{label}](attachment://{aid})"
-                )
-                raw_off = int(att_entry.get("insert_offset") or 0)
-                if raw_off <= 0 and persisted_message:
-                    first_break = persisted_message.find("\n\n")
-                    raw_off = (
-                        first_break
-                        if first_break != -1
-                        else len(persisted_message)
-                    )
-                off = max(0, min(raw_off, len(persisted_message)))
-                before = persisted_message[:off].rstrip()
-                after = persisted_message[off:].lstrip()
-                if before and after:
-                    persisted_message = f"{before}\n\n{tag}\n\n{after}"
-                elif before:
-                    persisted_message = f"{before}\n\n{tag}"
-                elif after:
-                    persisted_message = f"{tag}\n\n{after}"
-                else:
-                    persisted_message = tag
-
-            assistant_parts: list[dict[str, Any]] = []
-            if full_thoughts:
-                assistant_parts.append({"type": "thinking", "text": full_thoughts})
-            assistant_parts.extend(tool_calls_saved)
-            if all_sources:
-                assistant_parts.append(
-                    {
-                        "type": "sources",
-                        "items": [
-                            s.model_dump(exclude_none=True) for s in all_sources
-                        ],
-                    }
-                )
-            assistant_parts.append({"type": "text", "text": persisted_message})
-
-            _, assistant_msg_id = await save_message(
-                user_id=user_id,
-                conversation_id=conversation_id,
-                role="assistant",
-                model=resolved_namespaced_model,
-                content=persisted_message,
-                parts=assistant_parts,
-                token_count=output_tokens,
-                cost=output_cost,
-                attachments=assistant_attachments or None,
-            )
-            await record_usage_log(
-                user_id=user_id,
-                conversation_id=conversation_id,
-                message_id=assistant_msg_id,
-                provider=self.provider_id,
-                model=resolved_namespaced_model,
-                operation_type="chat",
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                thoughts_tokens=thoughts_tokens,
-                cost_usd=round(input_cost_usd + output_cost_usd, 8),
-            )
-            if delegated_log_ids:
-                await link_usage_logs_to_message(
-                    delegated_log_ids,
+            conversation_id, user_msg_id, assistant_msg_id = (
+                await self._persist_chat_turn(
+                    user_id=user_id,
                     conversation_id=conversation_id,
-                    message_id=assistant_msg_id,
+                    messages=messages,
+                    resolved_model=resolved_namespaced_model,
+                    full_message=full_message,
+                    full_thoughts=full_thoughts,
+                    tool_calls_saved=tool_calls_saved,
+                    source_items=all_sources,
+                    assistant_attachments=assistant_attachments,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    thoughts_tokens=thoughts_tokens,
+                    assistant_token_count=output_tokens,
+                    input_cost=input_cost,
+                    output_cost=output_cost,
+                    cost_usd=round(input_cost_usd + output_cost_usd, 8),
+                    delegated_log_ids=delegated_log_ids,
                 )
+            )
 
         yield DoneEvent(
             conversation_id=conversation_id,

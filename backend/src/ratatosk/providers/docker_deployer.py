@@ -213,15 +213,9 @@ def load_curated_docker_presets() -> list[DockerDeployPreset]:
     return list(DOCKER_DEPLOY_PRESETS)
 
 
-class AutoDockerDeployRequest(BaseModel):
-    """Zero-jargon deployment request for non-technical users."""
+class _DockerHostFields(BaseModel):
+    """Shared Docker/HF connection fields & validators for deployment requests."""
 
-    preset_id: str = Field(
-        default="recommended",
-        min_length=1,
-        max_length=64,
-        description="'recommended', a profile tier ('light'/'balanced'/'quality'), or an exact preset ID.",
-    )
     hf_token: str = Field(default="", max_length=256)
     api_key: str = Field(default="", max_length=256)
     docker_host: str = Field(default="", max_length=256)
@@ -247,23 +241,29 @@ class AutoDockerDeployRequest(BaseModel):
         return clean
 
 
-class DockerDeployRequest(BaseModel):
+class AutoDockerDeployRequest(_DockerHostFields):
+    """Zero-jargon deployment request for non-technical users."""
+
+    preset_id: str = Field(
+        default="recommended",
+        min_length=1,
+        max_length=64,
+        description="'recommended', a profile tier ('light'/'balanced'/'quality'), or an exact preset ID.",
+    )
+
+
+class DockerDeployRequest(_DockerHostFields):
     engine: DockerEngineType = "vllm"
     model: str = Field(..., min_length=1, max_length=200)
     provider_id: str | None = Field(default=None, max_length=48)
     display_name: str | None = Field(default=None, max_length=100)
     host_port: int | None = Field(default=None, ge=1024, le=65535)
-    bind_host: str = Field(default="127.0.0.1", max_length=64)
     use_gpu: bool = True
     context_window: int = Field(default=8192, ge=512, le=131072)
     gpu_memory_utilization: float = Field(default=0.85, ge=0.2, le=0.98)
     quantization: str | None = Field(default=None, max_length=40)
     tool_call_parser: str | None = Field(default=None, max_length=40)
-    api_key: str = Field(default="", max_length=256)
-    hf_token: str = Field(default="", max_length=256)
     custom_image: str | None = Field(default=None, max_length=200)
-    docker_host: str = Field(default="", max_length=256)
-    public_host: str | None = Field(default=None, max_length=128)
     supports_tools: bool = True
     supports_vision: bool = False
 
@@ -274,24 +274,6 @@ class DockerDeployRequest(BaseModel):
         if not _SAFE_MODEL_RE.match(clean):
             raise ValueError(
                 "Invalid model identifier. Allowed characters: letters, digits, . _ : / @ -"
-            )
-        return clean
-
-    @field_validator("bind_host")
-    @classmethod
-    def _validate_bind_host(cls, v: str) -> str:
-        clean = v.strip()
-        if clean not in ("127.0.0.1", "0.0.0.0", "localhost"):
-            raise ValueError("bind_host must be '127.0.0.1', 'localhost', or '0.0.0.0'")
-        return clean
-
-    @field_validator("docker_host")
-    @classmethod
-    def _validate_docker_host(cls, v: str) -> str:
-        clean = v.strip()
-        if clean and not _SAFE_DOCKER_HOST_RE.match(clean):
-            raise ValueError(
-                "docker_host must be empty (local) or start with unix://, tcp://, or ssh://"
             )
         return clean
 
@@ -1504,8 +1486,9 @@ class DockerDeploymentManager:
                 )
         return results
 
-    async def start_container(
+    async def _toggle_container(
         self,
+        action: Literal["start", "stop"],
         container_name: str,
         *,
         docker_host: str = "",
@@ -1513,17 +1496,34 @@ class DockerDeploymentManager:
     ) -> dict[str, Any]:
         safe_name = validate_managed_container_name(container_name)
         rc, out, err = await _run_cmd(
-            ["docker", "start", safe_name],
+            ["docker", action, safe_name],
             env=_docker_env(docker_host),
-            timeout=20.0,
+            timeout=20.0 if action == "start" else 30.0,
         )
         if rc != 0:
-            raise RuntimeError((err or out or "docker start failed").strip())
+            raise RuntimeError((err or out or f"docker {action} failed").strip())
 
-        self._set_linked_provider_enabled(safe_name, enabled=True)
+        self._set_linked_provider_enabled(safe_name, enabled=(action == "start"))
         if callable(on_provider_changed):
             on_provider_changed()
-        return {"status": "started", "container_name": safe_name}
+        return {
+            "status": "started" if action == "start" else "stopped",
+            "container_name": safe_name,
+        }
+
+    async def start_container(
+        self,
+        container_name: str,
+        *,
+        docker_host: str = "",
+        on_provider_changed: Any = None,
+    ) -> dict[str, Any]:
+        return await self._toggle_container(
+            "start",
+            container_name,
+            docker_host=docker_host,
+            on_provider_changed=on_provider_changed,
+        )
 
     async def stop_container(
         self,
@@ -1532,19 +1532,12 @@ class DockerDeploymentManager:
         docker_host: str = "",
         on_provider_changed: Any = None,
     ) -> dict[str, Any]:
-        safe_name = validate_managed_container_name(container_name)
-        rc, out, err = await _run_cmd(
-            ["docker", "stop", safe_name],
-            env=_docker_env(docker_host),
-            timeout=30.0,
+        return await self._toggle_container(
+            "stop",
+            container_name,
+            docker_host=docker_host,
+            on_provider_changed=on_provider_changed,
         )
-        if rc != 0:
-            raise RuntimeError((err or out or "docker stop failed").strip())
-
-        self._set_linked_provider_enabled(safe_name, enabled=False)
-        if callable(on_provider_changed):
-            on_provider_changed()
-        return {"status": "stopped", "container_name": safe_name}
 
     async def remove_container(
         self,

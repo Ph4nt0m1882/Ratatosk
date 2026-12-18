@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
+from ratatosk.core.security import ensure_owner_or_admin
 from ratatosk.db.models import Attachment, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.file_manager import FileStorageManager
@@ -60,9 +61,7 @@ async def _load_local_attachment(
         att = await session.get(Attachment, attachment_id)
         if att is None:
             raise HTTPException(status_code=404, detail="Attachment not found.")
-
-        if att.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Access denied.")
+        ensure_owner_or_admin(att.user_id, user, global_admin_only=False)
 
         if not att.file_path:
             raise HTTPException(
@@ -75,6 +74,29 @@ async def _load_local_attachment(
             raise HTTPException(status_code=404, detail="Attachment file not found.")
 
 
+def _attachment_headers(
+    att: Attachment, *, complete: bool, preview_kind: str
+) -> dict[str, str]:
+    return {
+        "X-Attachment-Complete": "true" if complete else "false",
+        "X-Original-Mime-Type": att.mime_type,
+        "X-Preview-Kind": preview_kind,
+        "Cache-Control": "private, max-age=31536000, immutable",
+    }
+
+
+def _raw_file_response(
+    file_path: Path, att: Attachment, *, filename: str, download: bool = False
+) -> FileResponse:
+    return FileResponse(
+        file_path,
+        headers=_attachment_headers(att, complete=True, preview_kind="raw"),
+        media_type=att.mime_type,
+        filename=filename,
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
 async def get_attachment_full(
     attachment_id: str, user: User, filename=None, download=False
 ) -> FileResponse:
@@ -84,19 +106,7 @@ async def get_attachment_full(
         if filename
         else f"attachment_{att.id[:8]}{mimetypes.guess_extension(att.mime_type) or ''}"
     )
-
-    return FileResponse(
-        file_path,
-        headers={
-            "X-Attachment-Complete": "true",
-            "X-Original-Mime-Type": att.mime_type,
-            "X-Preview-Kind": "raw",
-            "Cache-Control": "private, max-age=31536000, immutable",
-        },
-        media_type=att.mime_type,
-        filename=clean_path,
-        content_disposition_type="attachment" if download else "inline",
-    )
+    return _raw_file_response(file_path, att, filename=clean_path, download=download)
 
 
 def _placeholder_response(att: Attachment) -> Response:
@@ -110,12 +120,7 @@ def _placeholder_response(att: Attachment) -> Response:
     return Response(
         content=payload,
         media_type="application/json",
-        headers={
-            "X-Attachment-Complete": "false",
-            "X-Original-Mime-Type": att.mime_type,
-            "X-Preview-Kind": "placeholder",
-            "Cache-Control": "private, max-age=31536000, immutable",
-        },
+        headers=_attachment_headers(att, complete=False, preview_kind="placeholder"),
     )
 
 
@@ -160,12 +165,7 @@ async def _serve_visual_thumbnail(
     ):
         return _placeholder_response(att)
 
-    headers = {
-        "X-Attachment-Complete": "false",
-        "X-Original-Mime-Type": att.mime_type,
-        "X-Preview-Kind": "thumbnail",
-        "Cache-Control": "private, max-age=31536000, immutable",
-    }
+    headers = _attachment_headers(att, complete=False, preview_kind="thumbnail")
     if cache_path is not None:
         return FileResponse(
             cache_path,
@@ -184,18 +184,7 @@ async def get_attachment_preview(attachment_id: str, user: User) -> Response:
 
     if mime == "image/svg+xml":
         if att.file_size <= 256 * 1024:
-            return FileResponse(
-                file_path,
-                headers={
-                    "X-Attachment-Complete": "true",
-                    "X-Original-Mime-Type": att.mime_type,
-                    "X-Preview-Kind": "raw",
-                    "Cache-Control": "private, max-age=31536000, immutable",
-                },
-                media_type=att.mime_type,
-                filename=f"attachment_{att.id[:8]}.svg",
-                content_disposition_type="inline",
-            )
+            return _raw_file_response(file_path, att, filename=f"attachment_{att.id[:8]}.svg")
         return _placeholder_response(att)
 
     elif mime.startswith("text/") or mime in TEXT_MIMES:
@@ -204,29 +193,19 @@ async def get_attachment_preview(attachment_id: str, user: User) -> Response:
         )
         return Response(
             content,
-            headers={
-                "X-Attachment-Complete": "true" if is_complete else "false",
-                "X-Original-Mime-Type": att.mime_type,
-                "X-Preview-Kind": "raw" if is_complete else "excerpt",
-                "Cache-Control": "private, max-age=31536000, immutable",
-            },
+            headers=_attachment_headers(
+                att, complete=is_complete, preview_kind="raw" if is_complete else "excerpt"
+            ),
             media_type=f"{mime}; charset=utf-8",
         )
 
     elif mime.startswith("image/"):
         small_dims = (att.width or 0) <= 1280 and (att.height or 0) <= 1280
         if att.file_size <= 256 * 1024 and small_dims and att.width is not None:
-            return FileResponse(
+            return _raw_file_response(
                 file_path,
-                headers={
-                    "X-Attachment-Complete": "true",
-                    "X-Original-Mime-Type": att.mime_type,
-                    "X-Preview-Kind": "raw",
-                    "Cache-Control": "private, max-age=31536000, immutable",
-                },
-                media_type=att.mime_type,
+                att,
                 filename=f"attachment_{att.id[:8]}{mimetypes.guess_extension(mime) or ''}",
-                content_disposition_type="inline",
             )
         return await _serve_visual_thumbnail(
             storage,
@@ -253,12 +232,9 @@ async def get_attachment_preview(attachment_id: str, user: User) -> Response:
         return Response(
             content=orjson.dumps(tree),
             media_type="application/json",
-            headers={
-                "X-Attachment-Complete": "false",
-                "X-Original-Mime-Type": att.mime_type,
-                "X-Preview-Kind": "archive-tree",
-                "Cache-Control": "private, max-age=31536000, immutable",
-            },
+            headers=_attachment_headers(
+                att, complete=False, preview_kind="archive-tree"
+            ),
         )
 
     else:

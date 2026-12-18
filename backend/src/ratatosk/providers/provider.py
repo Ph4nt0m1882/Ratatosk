@@ -5,6 +5,39 @@ from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
+from sqlalchemy import select
+
+from ratatosk.core.policies import resolve_user_policy_by_id
+from ratatosk.db import get_final_system_prompts
+from ratatosk.db.history import (
+    get_full_history,
+    get_history_by_number,
+    get_history_by_token,
+    get_history_since_analysis,
+    save_message,
+)
+from ratatosk.db.models import Attachment, Conversation
+from ratatosk.db.session import async_session_maker
+from ratatosk.db.usage import link_usage_logs_to_message, record_usage_log
+from ratatosk.file_manager import FileStorageManager
+from ratatosk.providers.customizations_context import (
+    build_rules_context_block,
+    resolve_slash_command,
+)
+from ratatosk.providers.embeddings import embed_texts
+from ratatosk.providers.instant_context import (
+    InstantContext,
+    build_instant_context_block,
+)
+from ratatosk.providers.persona_context import build_persona_context_block
+from ratatosk.providers.rag import build_rag_context_block
+from ratatosk.providers.schemas import (
+    AttachmentEvent,
+    SourceItem,
+    StreamEvent,
+    ToolResultEvent,
+)
+from ratatosk.providers.skills import build_skills_context_block
 
 TModel = TypeVar("TModel", bound=BaseModel)
 
@@ -31,29 +64,6 @@ class StructuredGenerationResult(Generic[TModel]):
     output_tokens: int = 0
     thoughts_tokens: int = 0
     cost_usd: float | None = None
-
-from ratatosk.core.policies import resolve_user_policy_by_id
-from ratatosk.db import get_final_system_prompts
-from ratatosk.db.history import (
-    get_full_history,
-    get_history_by_number,
-    get_history_by_token,
-    get_history_since_analysis,
-)
-from ratatosk.db.models import Conversation
-from ratatosk.providers.customizations_context import (
-    build_rules_context_block,
-    resolve_slash_command,
-)
-from ratatosk.providers.embeddings import embed_texts
-from ratatosk.providers.instant_context import (
-    InstantContext,
-    build_instant_context_block,
-)
-from ratatosk.providers.persona_context import build_persona_context_block
-from ratatosk.providers.rag import build_rag_context_block
-from ratatosk.providers.schemas import StreamEvent
-from ratatosk.providers.skills import build_skills_context_block
 
 
 @dataclass(frozen=True)
@@ -300,3 +310,207 @@ class BaseProvider(ABC):
         context["skills_context"] = skills_block
 
         return context
+
+    async def _persist_chat_turn(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str | None,
+        messages: list[dict[str, Any]],
+        resolved_model: str,
+        pricing_model: str | None = None,
+        full_message: str,
+        full_thoughts: str,
+        tool_calls_saved: list[dict[str, Any]],
+        source_items: list[SourceItem],
+        assistant_attachments: list[dict[str, Any]],
+        input_tokens: int,
+        output_tokens: int,
+        thoughts_tokens: int,
+        assistant_token_count: int,
+        input_cost: float,
+        output_cost: float,
+        cost_usd: float | None = None,
+        delegated_log_ids: list[str] | None = None,
+    ) -> tuple[str, str, str]:
+        """Persist user & assistant turns, splice unreferenced attachment tags, and record usage."""
+        user_msg = messages[-1] if messages else {}
+        conversation_id, user_msg_id = await save_message(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            role=user_msg.get("role", "user"),
+            model=resolved_model,
+            content=user_msg.get("content", ""),
+            parts=user_msg.get("parts"),
+            token_count=input_tokens,
+            cost=input_cost,
+            attachments=user_msg.get("attachments"),
+        )
+        persisted_message = splice_unreferenced_attachments(
+            full_message, assistant_attachments
+        )
+        assistant_parts: list[dict[str, Any]] = []
+        if full_thoughts:
+            assistant_parts.append({"type": "thinking", "text": full_thoughts})
+        assistant_parts.extend(tool_calls_saved)
+        if source_items:
+            assistant_parts.append(
+                {
+                    "type": "sources",
+                    "items": [s.model_dump(exclude_none=True) for s in source_items],
+                }
+            )
+        assistant_parts.append({"type": "text", "text": persisted_message})
+
+        _, assistant_msg_id = await save_message(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            role="assistant",
+            model=resolved_model,
+            content=persisted_message,
+            parts=assistant_parts,
+            token_count=assistant_token_count,
+            cost=output_cost,
+            attachments=assistant_attachments or None,
+        )
+        await record_usage_log(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            message_id=assistant_msg_id,
+            provider=self.provider_id,
+            model=pricing_model or resolved_model,
+            operation_type="chat",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            thoughts_tokens=thoughts_tokens,
+            cost_usd=cost_usd,
+        )
+        if delegated_log_ids:
+            await link_usage_logs_to_message(
+                delegated_log_ids,
+                conversation_id=conversation_id,
+                message_id=assistant_msg_id,
+            )
+        return conversation_id, user_msg_id, assistant_msg_id
+
+
+async def load_message_attachments(
+    attachments: list[dict[str, Any]] | None,
+) -> tuple[list[tuple[Attachment, str, bytes | None]], list[SourceItem]]:
+    """Resolve attachment references from DB + local storage and emit matching `SourceItem`s."""
+    if not attachments:
+        return [], []
+    att_entries = [
+        (str(aid), str(a.get("filename") or "attachment"))
+        for a in attachments
+        if isinstance(a, dict) and (aid := a.get("id") or a.get("attachment_id"))
+    ]
+    if not att_entries:
+        return [], []
+
+    async with async_session_maker() as session:
+        rows = (
+            await session.execute(
+                select(Attachment).where(
+                    Attachment.id.in_([aid for aid, _ in att_entries])
+                )
+            )
+        ).scalars().all()
+    by_id = {r.id: r for r in rows}
+    storage = FileStorageManager()
+    loaded: list[tuple[Attachment, str, bytes | None]] = []
+    sources: list[SourceItem] = []
+
+    for aid, filename in att_entries:
+        att = by_id.get(aid)
+        if att is None:
+            continue
+        sources.append(
+            SourceItem(
+                kind="attachment",
+                title=filename,
+                attachment_id=att.id,
+                url=att.external_uri,
+                mime_type=att.mime_type,
+            )
+        )
+        raw_bytes: bytes | None = None
+        if att.file_path and storage.path_exists(att.file_path):
+            raw_bytes = await asyncio.to_thread(
+                storage.resolve_path(att.file_path).read_bytes
+            )
+        loaded.append((att, filename, raw_bytes))
+    return loaded, sources
+
+
+def splice_unreferenced_attachments(
+    message: str, assistant_attachments: list[dict[str, Any]]
+) -> str:
+    """Insert Markdown attachment links for any generated attachments not already referenced."""
+    persisted = message
+    unreferenced = [
+        a for a in assistant_attachments if f"attachment://{a['id']}" not in persisted
+    ]
+    for att in sorted(
+        unreferenced, key=lambda x: int(x.get("insert_offset") or 0), reverse=True
+    ):
+        aid = att["id"]
+        label = str(att.get("label") or att.get("filename") or "attachment")
+        prefix = "!" if str(att.get("mime_type") or "").startswith("image/") else ""
+        tag = f"{prefix}[{label}](attachment://{aid})"
+        raw_off = int(att.get("insert_offset") or 0)
+        if raw_off <= 0 and persisted:
+            first_break = persisted.find("\n\n")
+            raw_off = first_break if first_break != -1 else len(persisted)
+        off = max(0, min(raw_off, len(persisted)))
+        before, after = persisted[:off].rstrip(), persisted[off:].lstrip()
+        persisted = "\n\n".join(p for p in (before, tag, after) if p)
+    return persisted
+
+
+def collect_tool_result_events(
+    *,
+    call_id: str | None,
+    call_name: str,
+    exec_res: Any,
+    stream_offset: int,
+    tool_calls_saved: list[dict[str, Any]],
+    assistant_attachments: list[dict[str, Any]],
+) -> list[StreamEvent]:
+    """Record a tool execution result + generated attachments and build SSE events."""
+    tool_calls_saved.append(
+        {
+            "type": "tool_response",
+            "id": call_id,
+            "name": call_name,
+            "result": exec_res.output,
+        }
+    )
+    events: list[StreamEvent] = [
+        ToolResultEvent(id=call_id, name=call_name, result=exec_res.output)
+    ]
+    for att in exec_res.attachments:
+        assistant_attachments.append(
+            {
+                "id": att.id,
+                "filename": att.filename,
+                "mime_type": att.mime_type,
+                "insert_offset": stream_offset,
+            }
+        )
+        events.append(
+            AttachmentEvent(
+                id=att.id,
+                filename=att.filename,
+                mime_type=att.mime_type,
+                is_generated=att.is_generated,
+                external_uri=att.external_uri,
+                insert_offset=stream_offset,
+                cost=att.cost,
+                currency=att.currency,
+                input_tokens=att.input_tokens,
+                output_tokens=att.output_tokens,
+                model=att.model,
+            )
+        )
+    return events

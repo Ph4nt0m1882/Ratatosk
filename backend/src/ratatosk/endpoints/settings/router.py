@@ -32,22 +32,6 @@ router = APIRouter(
 router.include_router(docker_router)
 
 
-class OpenAICompatibleProviderCreate(BaseModel):
-    id: str = Field(..., min_length=1, max_length=48)
-    display_name: str = Field(..., min_length=1, max_length=100)
-    base_url: str = Field(..., min_length=1, max_length=512)
-    api_key: str = Field(default="", max_length=512)
-    engine_type: OpenAICompatibleEngineType = "generic"
-    enabled: bool = True
-    default_context_window: int | None = Field(default=None, gt=0)
-    supports_tools: bool = True
-    supports_vision: bool = True
-    extra_headers: dict[str, str] = Field(default_factory=dict)
-    input_price_per_1m: float | None = Field(default=None, ge=0.0)
-    output_price_per_1m: float | None = Field(default=None, ge=0.0)
-    timeout_seconds: float = Field(default=120.0, gt=0.0, le=600.0)
-
-
 class OpenAICompatibleProviderPatch(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     base_url: str | None = Field(default=None, min_length=1, max_length=512)
@@ -159,13 +143,9 @@ async def list_openai_compatible_providers() -> list[dict[str, Any]]:
     dependencies=[Depends(get_current_admin)],
 )
 async def create_openai_compatible_provider(
-    data: OpenAICompatibleProviderCreate,
+    data: OpenAICompatibleProviderConfig,
 ) -> dict[str, Any]:
-    try:
-        cfg = OpenAICompatibleProviderConfig(**data.model_dump())
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    saved = dynamic_settings.upsert_openai_compatible_provider(cfg)
+    saved = dynamic_settings.upsert_openai_compatible_provider(data)
     provider.reload_providers()
     return saved.public_summary()
 

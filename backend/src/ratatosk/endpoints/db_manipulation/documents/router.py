@@ -7,7 +7,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 
 from ratatosk.core.policies import enforce_daily_quotas, resolve_user_policy
-from ratatosk.core.security import get_current_user
+from ratatosk.core.security import (
+    ensure_owner_or_admin,
+    get_current_user,
+    resolve_list_target_user,
+    translate_domain_error,
+)
 from ratatosk.db.models import Document, DocumentChunk, User
 from ratatosk.db.session import async_session_maker
 from ratatosk.file_manager import FileStorageManager
@@ -125,10 +130,8 @@ async def upload_document(
             chunk_size=max(100, min(chunk_size, 8000)),
             chunk_overlap=max(0, min(chunk_overlap, 2000)),
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise translate_domain_error(exc, default_status=503) from exc
 
     return _to_doc_data(doc, chunk_count=chunk_count, embedding_model=emb_model)
 
@@ -150,10 +153,8 @@ async def ingest_text_document(
             chunk_size=data.chunk_size,
             chunk_overlap=data.chunk_overlap,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise translate_domain_error(exc, default_status=503) from exc
 
     return _to_doc_data(doc, chunk_count=chunk_count, embedding_model=emb_model)
 
@@ -165,28 +166,15 @@ async def list_documents(
     all_users: bool = False,
     user_id: str | None = None,
 ) -> list[DocumentData]:
+    target_uid = resolve_list_target_user(user, all_users=all_users, user_id=user_id)
     async with async_session_maker() as session:
         stmt = select(Document)
-        if all_users:
-            if not user.is_admin:
-                raise HTTPException(
-                    status_code=403, detail="Administrator privileges required."
-                )
-        else:
-            target_uid = user.id
-            if user_id and user_id != user.id:
-                if not user.is_admin:
-                    raise HTTPException(
-                        status_code=403, detail="Not enough permissions."
-                    )
-                target_uid = user_id
-
-            if include_global:
-                stmt = stmt.where(
-                    or_(Document.user_id == target_uid, Document.user_id.is_(None))
-                )
-            else:
-                stmt = stmt.where(Document.user_id == target_uid)
+        if target_uid is not None:
+            stmt = stmt.where(
+                or_(Document.user_id == target_uid, Document.user_id.is_(None))
+                if include_global
+                else Document.user_id == target_uid
+            )
 
         stmt = stmt.order_by(
             Document.user_id.is_not(None).asc(), Document.created_at.desc()
@@ -218,8 +206,7 @@ async def get_document(
         doc = await session.get(Document, document_id)
         if doc is None:
             raise HTTPException(status_code=404, detail="Document not found.")
-        if doc.user_id is not None and doc.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        ensure_owner_or_admin(doc.user_id, user, global_admin_only=False)
 
         chunks_rows = list(
             (
@@ -254,15 +241,7 @@ async def get_document(
     )
 
     return DocumentDetailData(
-        id=doc.id,
-        user_id=doc.user_id,
-        is_global=doc.user_id is None,
-        filename=doc.filename,
-        mime_type=doc.mime_type,
-        file_size=doc.file_size,
-        chunk_count=len(chunks_rows),
-        embedding_model=emb_model,
-        created_at=doc.created_at,
+        **_to_doc_data(doc, chunk_count=len(chunks_rows), embedding_model=emb_model).model_dump(),
         chunks=chunks_out,
     )
 
@@ -276,8 +255,7 @@ async def download_document(
         doc = await session.get(Document, document_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found.")
-    if doc.user_id is not None and doc.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions.")
+    ensure_owner_or_admin(doc.user_id, user, global_admin_only=False)
 
     storage = FileStorageManager()
     try:
@@ -339,15 +317,7 @@ async def reindex_document(
         doc = await session.get(Document, document_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found.")
-
-    if doc.user_id is None and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Only administrators can reindex global documents.",
-        )
-    if doc.user_id is not None and doc.user_id != user.id and not user.is_admin:
-        raise HTTPException(status_code=403, detail="Not enough permissions.")
-
+    ensure_owner_or_admin(doc.user_id, user, resource="documents")
     await _enforce_doc_write_policy(user, is_global=doc.user_id is None)
 
     try:
@@ -357,12 +327,8 @@ async def reindex_document(
             chunk_size=max(100, min(chunk_size, 8000)),
             chunk_overlap=max(0, min(chunk_overlap, 2000)),
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (LookupError, ValueError, RuntimeError) as exc:
+        raise translate_domain_error(exc, default_status=503) from exc
 
     return _to_doc_data(updated_doc, chunk_count=chunk_count, embedding_model=emb_model)
 
@@ -376,13 +342,7 @@ async def delete_document(
         doc = await session.get(Document, document_id)
         if doc is None:
             raise HTTPException(status_code=404, detail="Document not found.")
-        if doc.user_id is None and not user.is_admin:
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can delete global documents.",
-            )
-        if doc.user_id is not None and doc.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        ensure_owner_or_admin(doc.user_id, user, resource="documents")
 
         stored_path = doc.file_path
         await session.delete(doc)

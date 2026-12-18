@@ -1,10 +1,14 @@
 import asyncio
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ratatosk.core.dynamic_settings import dynamic_settings
 from ratatosk.core.idle_worker import idle_worker
+from ratatosk.core.security import ensure_owner_or_admin
 from ratatosk.db.models import (
     Attachment,
     Conversation,
@@ -18,6 +22,60 @@ from ratatosk.file_manager import FileStorageManager
 from .stats import ATTACHMENT_STATS_TASK
 
 ATTACHMENT_PURGE_TASK = "attachments_purge"
+
+
+def active_conversation_attachment_ref():
+    """Correlated subquery matching attachments still referenced by any non-archived conversation."""
+    return (
+        select(MessageAttachment.attachment_id)
+        .join(Message, Message.id == MessageAttachment.message_id)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(
+            MessageAttachment.attachment_id == Attachment.id,
+            Conversation.archived.is_(False),
+        )
+    )
+
+
+async def list_conversation_attachment_ids(
+    session: AsyncSession, conversation_id: str
+) -> list[str]:
+    return list(
+        (
+            await session.execute(
+                select(MessageAttachment.attachment_id)
+                .join(Message, Message.id == MessageAttachment.message_id)
+                .where(Message.conversation_id == conversation_id)
+                .distinct()
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def schedule_attachment_expiration(
+    session: AsyncSession,
+    attachment_ids: Sequence[str],
+    *,
+    retention_days: int,
+    active_only: bool = False,
+) -> None:
+    """Set `expires_at` on attachments no longer referenced (either globally or by non-archived conversations)."""
+    if not attachment_ids:
+        return
+    ref_clause = (
+        exists(active_conversation_attachment_ref())
+        if active_only
+        else exists().where(MessageAttachment.attachment_id == Attachment.id)
+    )
+    conditions = [Attachment.id.in_(attachment_ids), ~ref_clause]
+    if dynamic_settings.keep_generated_attachments:
+        conditions.append(Attachment.is_generated.is_(False))
+    expires_at = datetime.now(UTC) + timedelta(days=retention_days)
+    await session.execute(
+        update(Attachment).where(*conditions).values(expires_at=expires_at)
+    )
 
 
 async def delete_attachment(
@@ -34,8 +92,7 @@ async def delete_attachment(
 
         if attachment is None:
             raise HTTPException(status_code=404, detail="Attachment not found")
-        if attachment.user_id != user.id and not user.is_admin:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
+        ensure_owner_or_admin(attachment.user_id, user, global_admin_only=False)
 
         if strict:
             conditions = [Attachment.id == attachment_id]
@@ -78,19 +135,10 @@ async def purge_expired_attachments() -> int:
     now = datetime.now(UTC)
 
     async with async_session_maker() as session:
-        active_conv_ref = (
-            select(MessageAttachment.attachment_id)
-            .join(Message, Message.id == MessageAttachment.message_id)
-            .join(Conversation, Conversation.id == Message.conversation_id)
-            .where(
-                MessageAttachment.attachment_id == Attachment.id,
-                Conversation.archived.is_(False),
-            )
-        )
         stmt = select(Attachment).where(
             Attachment.expires_at.is_not(None),
             Attachment.expires_at <= now,
-            ~exists(active_conv_ref),
+            ~exists(active_conversation_attachment_ref()),
         )
         expired_rows = list((await session.execute(stmt)).scalars().all())
         if not expired_rows:

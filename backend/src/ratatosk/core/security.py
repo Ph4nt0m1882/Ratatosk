@@ -99,3 +99,53 @@ async def get_current_admin(
             detail="Administrator privileges required",
         )
     return current_user
+
+
+def ensure_owner_or_admin(
+    owner_user_id: str | None,
+    user: User,
+    *,
+    resource: str = "resource",
+    global_admin_only: bool = True,
+) -> None:
+    """Enforce global=admin-only (when requested) and private=owner-or-admin access."""
+    if owner_user_id is None:
+        if global_admin_only and not user.is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Only administrators can manage global {resource}.",
+            )
+    elif owner_user_id != user.id and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Not enough permissions.")
+
+
+def resolve_list_target_user(
+    user: User, *, all_users: bool = False, user_id: str | None = None
+) -> str | None:
+    """Resolve target user_id for list endpoints (`None` means unrestricted admin all-users)."""
+    if all_users:
+        if not user.is_admin:
+            raise HTTPException(
+                status_code=403, detail="Administrator privileges required."
+            )
+        return None
+    if user_id and user_id != user.id:
+        if not user.is_admin:
+            raise HTTPException(status_code=403, detail="Not enough permissions.")
+        return user_id
+    return user.id
+
+
+def translate_domain_error(
+    exc: Exception, *, default_status: int = 502
+) -> HTTPException:
+    """Map standard Python domain exceptions to consistent FastAPI HTTP status codes."""
+    if isinstance(exc, PermissionError):
+        return HTTPException(status_code=403, detail=str(exc))
+    if isinstance(exc, (LookupError, FileNotFoundError)):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, FileExistsError):
+        return HTTPException(status_code=409, detail=str(exc))
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=422, detail=str(exc))
+    return HTTPException(status_code=default_status, detail=str(exc))

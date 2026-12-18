@@ -138,6 +138,33 @@ _SPECS_LIST: tuple[PolicyKeySpec, ...] = (
         label="Upload personal RAG documents",
         description="Allow indexing personal knowledge-base documents (separate from reading shared global docs).",
     ),
+    PolicyKeySpec(
+        key="capabilities.use_skills",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Use Agent Skills",
+        description="Expose accessible skills in chat context and allow the read_skill built-in tool.",
+    ),
+    PolicyKeySpec(
+        key="capabilities.manage_skills",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Manage personal skills",
+        description="Allow creating, importing, updating, and deleting personal skills.",
+    ),
+    PolicyKeySpec(
+        key="capabilities.manage_modules",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Manage personal modules",
+        description=(
+            "Allow installing declarative modules (no Python code) and configuring personal instances "
+            "of admin-approved builtin modules (e.g. personal MLflow connection)."
+        ),
+    ),
     # ==================== TOOLS ====================
     PolicyKeySpec(
         key="tools.use_mcp",

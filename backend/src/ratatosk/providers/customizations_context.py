@@ -194,6 +194,35 @@ async def resolve_slash_command(
         )
 
     if not rows:
+        try:
+            from ratatosk.modules.registry import module_registry
+
+            bundled_cmds = await module_registry.get_bundled_commands(user_id)
+            matched_bundled = [
+                (ctx, cmd)
+                for ctx, cmd in bundled_cmds
+                if cmd.is_active and cmd.name.lower() == slug.lower()
+            ]
+            if matched_bundled:
+                # Personal module takes precedence over global module
+                matched_bundled.sort(key=lambda pair: 0 if not pair[0].is_global else 1)
+                _ctx, chosen_cmd = matched_bundled[0]
+                template = chosen_cmd.content.strip()
+                if "{{args}}" in template:
+                    expanded = template.replace("{{args}}", args_text).strip()
+                    sys_block = f'<active_command name="/{chosen_cmd.name}">\n{expanded}\n</active_command>'
+                else:
+                    sys_block = f'<active_command name="/{chosen_cmd.name}">\n{template}\n</active_command>'
+                effective_user = (
+                    args_text if args_text else f"Execute command /{chosen_cmd.name}"
+                )
+                return ResolvedSlashCommand(
+                    name=chosen_cmd.name,
+                    system_block=sys_block,
+                    effective_user_text=effective_user,
+                )
+        except Exception:  # noqa: BLE001
+            logger.debug("Module bundled commands lookup skipped", exc_info=True)
         return None
 
     # Personal command takes priority over global command
@@ -313,6 +342,34 @@ async def build_rules_context_block(
             .scalars()
             .all()
         )
+
+    # Also include declarative rules bundled inside active Ratatosk modules (zero SQL duplication)
+    try:
+        from types import SimpleNamespace
+        from ratatosk.modules.registry import module_registry
+
+        bundled_rules = await module_registry.get_bundled_rules(user_id)
+        for m_ctx, parsed_rule in bundled_rules:
+            if not parsed_rule.is_active:
+                continue
+            rules.append(
+                SimpleNamespace(
+                    id=f"module:{m_ctx.instance_id}:rule:{parsed_rule.name}",
+                    user_id=m_ctx.user_id,
+                    name=parsed_rule.name,
+                    description=parsed_rule.description,
+                    content=parsed_rule.content,
+                    trigger_mode=parsed_rule.trigger_mode,
+                    application_rules=parsed_rule.application_rules,
+                    file_patterns=parsed_rule.file_patterns,
+                    target_tasks=parsed_rule.target_tasks,
+                    embedding=None,
+                    embedding_model=None,
+                    is_active=True,
+                )  # type: ignore[arg-type]
+            )
+    except Exception:  # noqa: BLE001
+        logger.debug("Module bundled rules lookup skipped", exc_info=True)
 
     if not rules:
         return ""

@@ -451,6 +451,14 @@ class GoogleProvider(BaseProvider):
                 else command_block
             )
 
+        skills_block = context.get("skills_context") or ""
+        if skills_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{skills_block}"
+                if final_system_prompt
+                else skills_block
+            )
+
         rag_block = context.get("rag_context") or ""
         if rag_block:
             final_system_prompt = (

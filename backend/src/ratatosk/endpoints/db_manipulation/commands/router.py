@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
@@ -249,3 +250,26 @@ async def delete_command_endpoint(
         await session.delete(cmd)
         await session.commit()
     return {"status": "deleted", "id": command_id}
+
+
+@router.get("/export")
+async def export_command_markdown_endpoint(
+    command_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    """Export a Slash Command as a portable `.md` file with canonical YAML frontmatter."""
+    from ratatosk.providers.skills import render_command_markdown
+
+    async with async_session_maker() as session:
+        cmd = await session.get(Command, command_id)
+    if cmd is None:
+        raise HTTPException(status_code=404, detail="Command not found")
+    if cmd.user_id is not None and cmd.user_id != user.id and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+
+    md = render_command_markdown(cmd)
+    return Response(
+        content=md.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{cmd.name}.md"'},
+    )

@@ -23,6 +23,7 @@ class DestPaths(StrEnum):
     TOOLS = "tools"
     PREVIEWS = "previews"
     DOCUMENTS = "documents"
+    SKILLS = "skills"
 
 
 class FileStorageManager:

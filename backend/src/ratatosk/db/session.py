@@ -25,22 +25,33 @@ async_session_maker = async_sessionmaker(
 def sync_schema_columns(sync_conn: Connection) -> None:
     """Safely backfill newly introduced nullable columns on existing tables (zero-Alembic)."""
     insp = inspect(sync_conn)
-    if "users" not in insp.get_table_names():
-        return
-    existing_cols = {col["name"] for col in insp.get_columns("users")}
+    table_names = set(insp.get_table_names())
     dialect = sync_conn.dialect.name
     json_sql_type = "JSONB" if dialect == "postgresql" else "JSON"
-    if "policy_id" not in existing_cols:
-        sync_conn.execute(
-            text(
-                "ALTER TABLE users ADD COLUMN policy_id VARCHAR(36) "
-                "REFERENCES access_policies(id) ON DELETE SET NULL"
+
+    if "users" in table_names:
+        existing_cols = {col["name"] for col in insp.get_columns("users")}
+        if "policy_id" not in existing_cols:
+            sync_conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN policy_id VARCHAR(36) "
+                    "REFERENCES access_policies(id) ON DELETE SET NULL"
+                )
             )
-        )
-    if "policy_overrides" not in existing_cols:
-        sync_conn.execute(
-            text(f"ALTER TABLE users ADD COLUMN policy_overrides {json_sql_type}")
-        )
+        if "policy_overrides" not in existing_cols:
+            sync_conn.execute(
+                text(f"ALTER TABLE users ADD COLUMN policy_overrides {json_sql_type}")
+            )
+
+    for tbl in ("rules", "commands"):
+        if tbl in table_names:
+            existing_cols = {col["name"] for col in insp.get_columns(tbl)}
+            if "source_url" not in existing_cols:
+                sync_conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN source_url TEXT"))
+            if "content_hash" not in existing_cols:
+                sync_conn.execute(
+                    text(f"ALTER TABLE {tbl} ADD COLUMN content_hash VARCHAR(64)")
+                )
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:

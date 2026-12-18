@@ -194,6 +194,8 @@ Table rules [headercolor: #EA580C] {
   target_tasks jsonb [null, note: 'AI tasks (e.g. text-to-image, text-to-video, text-to-speech) for scoped mode']
   embedding vector [null, note: 'Vector embedding of application_rules for auto semantic trigger']
   embedding_model varchar(100)
+  source_url text [null, note: 'Optional GitHub/HTTP import source URL']
+  content_hash varchar(64) [null, note: 'SHA-256 of canonical Markdown for multi-device sync']
   is_active boolean [not null, default: true]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -210,6 +212,8 @@ Table commands [headercolor: #EA580C] {
   name varchar(100) [not null, note: 'Slash command name without leading slash']
   description text
   content text [not null, note: 'Prompt template supporting optional {{args}} placeholder']
+  source_url text [null, note: 'Optional GitHub/HTTP import source URL']
+  content_hash varchar(64) [null, note: 'SHA-256 of canonical Markdown for multi-device sync']
   is_active boolean [not null, default: true]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -253,6 +257,71 @@ Table hooks [headercolor: #EA580C] {
   }
 }
 
+Table skills [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = global admin skill; set = personal user skill']
+  name varchar(150) [not null, note: 'Normalized skill slug from SKILL.md']
+  description text [null]
+  version varchar(64) [not null, default: '1.0.0']
+  frontmatter jsonb [null, note: 'Preserved extra YAML frontmatter fields from SKILL.md']
+  source_url text [null, note: 'Optional GitHub/HTTP import origin URL']
+  content_hash varchar(64) [not null, note: 'Deterministic bundle SHA-256 for multi-device sync']
+  embedding vector [null, note: 'Optional semantic embedding of name + description']
+  embedding_model varchar(100) [null]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, name) [name: 'ix_skills_user_name']
+    (user_id, is_active) [name: 'ix_skills_user_active']
+  }
+}
+
+Table skill_files [headercolor: #EA580C] {
+  id varchar(36) [pk]
+  skill_id varchar(36) [not null]
+  relative_path varchar(500) [not null, note: 'POSIX path inside skill bundle (SKILL.md, references/*, scripts/*)']
+  mime_type varchar(100) [not null, default: 'text/markdown']
+  file_path text [not null, note: 'Deduplicated path in FileStorageManager (skills/)']
+  file_size bigint [not null, default: 0]
+  sha256 varchar(64) [not null]
+  is_entrypoint boolean [not null, default: false]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (skill_id, relative_path) [unique, name: 'uq_skill_files_path']
+    (skill_id) [name: 'ix_skill_files_skill']
+  }
+}
+
+// ==================== 5. UNIFIED MODULES & EXTENSIONS ====================
+
+Table modules [headercolor: #7C3AED] {
+  id varchar(36) [pk]
+  module_id varchar(150) [not null, note: 'Slug from ratatosk.module.json (e.g. mlflow, chess-ai)']
+  user_id varchar(36) [null, note: 'null = global server module/instance; set = personal user instance']
+  name varchar(150) [not null]
+  version varchar(64) [not null, default: '1.0.0']
+  description text [null]
+  source_kind varchar(32) [not null, default: 'builtin', note: 'builtin, local, zip, github']
+  source_url text [null]
+  install_path text [null, note: 'Relative directory under app_dir/modules/ for installed bundles']
+  has_backend_code boolean [not null, default: false, note: 'Admin-only installation/activation when true']
+  manifest jsonb [not null, note: 'Validated ratatosk.module.json including contributes & settings_schema']
+  config jsonb [not null, note: 'Instance configuration values']
+  credentials jsonb [not null, note: 'Secret tokens/auth redacted in API responses']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id, module_id) [name: 'ix_modules_user_module_id']
+    (user_id, is_active) [name: 'ix_modules_user_active']
+  }
+}
+
 // ==================== RELATIONSHIPS ====================
 
 Ref: users.policy_id >? access_policies.id [delete: set null]
@@ -276,3 +345,6 @@ Ref: rules.user_id >? users.id [delete: cascade]
 Ref: commands.user_id >? users.id [delete: cascade]
 Ref: mcp_servers.user_id >? users.id [delete: cascade]
 Ref: hooks.user_id >? users.id [delete: cascade]
+Ref: skills.user_id >? users.id [delete: cascade]
+Ref: skill_files.skill_id > skills.id [delete: cascade]
+Ref: modules.user_id >? users.id [delete: cascade]

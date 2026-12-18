@@ -1,8 +1,10 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from ratatosk.core.security import get_current_admin
+from ratatosk.core.security import get_current_admin, get_current_user
+from ratatosk.db.models import User
+from ratatosk.modules import module_registry
 
 from .add import add_new_system_prompts
 from .get import get_system_prompts
@@ -26,6 +28,20 @@ async def list_system_prompts(
     only_active: bool = False,
 ) -> list[SystemPromptMetadata]:
     return await requests_system_prompts(only_active)
+
+
+@router.get("/extended")
+async def list_extended_system_prompts(
+    user: Annotated[User, Depends(get_current_user)],
+    only_active: bool = False,
+) -> dict[str, Any]:
+    """Return local Ratatosk system prompts alongside federated prompts from active modules (e.g. MLflow)."""
+    local_prompts = await requests_system_prompts(only_active)
+    federated = await module_registry.extend_table("prompts", user.id)
+    return {
+        "local": [p.model_dump() for p in local_prompts],
+        "extensions": federated,
+    }
 
 
 @router.get("")

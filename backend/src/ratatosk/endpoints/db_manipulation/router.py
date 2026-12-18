@@ -11,6 +11,7 @@ from .mcp.router import router as mcp_router
 from .persona.router import router as persona_router
 from .policies.router import router as policies_router
 from .rules.router import router as rules_router
+from .skills.router import router as skills_router
 from .system_prompts.router import router as system_prompts_router
 from .usage.router import router as usage_router
 from .users.router import router as users_router
@@ -30,6 +31,7 @@ router.include_router(mcp_router)
 router.include_router(persona_router)
 router.include_router(policies_router)
 router.include_router(rules_router)
+router.include_router(skills_router)
 router.include_router(system_prompts_router)
 router.include_router(usage_router)
 router.include_router(users_router)

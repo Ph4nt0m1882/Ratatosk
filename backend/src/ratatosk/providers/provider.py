@@ -24,6 +24,7 @@ from ratatosk.providers.instant_context import (
 from ratatosk.providers.persona_context import build_persona_context_block
 from ratatosk.providers.rag import build_rag_context_block
 from ratatosk.providers.schemas import StreamEvent
+from ratatosk.providers.skills import build_skills_context_block
 
 
 @dataclass(frozen=True)
@@ -220,5 +221,12 @@ class BaseProvider(ABC):
             rag_block, rag_sources = "", []
         context["rag_context"] = rag_block
         context["rag_sources"] = rag_sources
+
+        if user_policy.get("capabilities.use_skills"):
+            context["skills_context"] = await build_skills_context_block(
+                effective_user_id
+            )
+        else:
+            context["skills_context"] = ""
 
         return context

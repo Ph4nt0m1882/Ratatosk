@@ -368,3 +368,42 @@ async def create_file(
             )
         ],
     )
+
+
+@builtin_tool(visibility=ToolVisibility.ACTIVE)
+async def read_skill(
+    skill_name: str,
+    file_path: str = "SKILL.md",
+    storage: str = "",
+    ctx: ToolContext | None = None,
+) -> ToolExecutionResult:
+    """Load `SKILL.md` instructions or a companion file (`references/...`, `scripts/...`, `assets/...`) from an accessible Agent Skill.
+
+    Works transparently for local Ratatosk skills, module-bundled skills, and federated external registries (e.g. MLflow).
+    Call with default `file_path="SKILL.md"` first; the response also lists `available_files` you can read next.
+    """
+    from ratatosk.core.policies import resolve_user_policy_by_id
+    from ratatosk.providers.skills import resolve_and_read_skill_file
+
+    user_id = ctx.user_id if ctx else None
+    is_admin = bool(ctx.is_admin) if ctx else False
+    policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
+    if not policy.get("capabilities.use_skills"):
+        return ToolExecutionResult(
+            output={"error": "Agent Skills are disabled by your access policy."}
+        )
+
+    try:
+        payload = await resolve_and_read_skill_file(
+            user_id,
+            skill_name,
+            file_path or "SKILL.md",
+            storage=storage.strip() or None,
+            include_global=True,
+        )
+    except (LookupError, FileNotFoundError, ValueError) as exc:
+        return ToolExecutionResult(output={"error": str(exc)})
+    except Exception as exc:  # noqa: BLE001
+        return ToolExecutionResult(output={"error": f"Failed to read skill: {exc}"})
+
+    return ToolExecutionResult(output=payload)

@@ -1,3 +1,4 @@
+from .api_key import ApiKey
 from .attachment import Attachment, MessageAttachment
 from .conversation import Conversation, Message
 from .customizations import Command, Rule
@@ -14,6 +15,7 @@ from .users import User, UserSession
 
 __all__ = [
     "AccessPolicy",
+    "ApiKey",
     "Attachment",
     "Command",
     "Conversation",

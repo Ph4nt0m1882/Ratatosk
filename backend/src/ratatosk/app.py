@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from scalar_fastapi import get_scalar_api_reference
 from sqlalchemy import select
 
 import ratatosk.db.models  # noqa: F401 - Save the models to ensure they are registered with SQLAlchemy
+from ratatosk.core.api_keys import OpenAIAPIError
 from ratatosk.core.config import settings
 from ratatosk.core.idle_worker import IdleTrackingMiddleware, idle_worker
 from ratatosk.db.base import Base
@@ -14,11 +15,13 @@ from ratatosk.db.models import SystemPrompt, User
 from ratatosk.db.prompts import invalidate_system_prompts_cache
 from ratatosk.db.seeds import create_admin_user, get_default_prompts
 from ratatosk.db.session import async_session_maker, engine, sync_schema_columns
+from ratatosk.endpoints.api_keys.router import router as api_keys_router
 from ratatosk.endpoints.auth.router import router as auth_router
 from ratatosk.endpoints.chat.router import router as chat_router
 from ratatosk.endpoints.db_manipulation.router import router as db_router
 from ratatosk.endpoints.health.router import router as health_router
 from ratatosk.endpoints.modules.router import router as modules_router
+from ratatosk.endpoints.openai_v1.router import router as openai_v1_router
 from ratatosk.endpoints.settings.router import router as settings_router
 from ratatosk.modules import module_registry
 from ratatosk.providers import provider
@@ -91,11 +94,26 @@ app.add_middleware(
         "X-Original-Mime-Type",
         "X-Preview-Kind",
         "Content-Disposition",
+        "X-Ratatosk-Provider",
+        "X-Ratatosk-Model",
+        "X-Ratatosk-Cost-Usd",
+        "X-Ratatosk-Cost",
+        "X-Ratatosk-Currency",
+        "X-Ratatosk-Budget-Remaining-Usd",
+        "X-Ratatosk-Api-Key-Prefix",
     ],
 )
 
+
+@app.exception_handler(OpenAIAPIError)
+async def _openai_api_error_handler(_request: Request, exc: OpenAIAPIError):
+    return exc.to_response()
+
+
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(api_keys_router)
+app.include_router(openai_v1_router)
 app.include_router(chat_router)
 app.include_router(db_router)
 app.include_router(modules_router)

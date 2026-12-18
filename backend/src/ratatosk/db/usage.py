@@ -1,12 +1,13 @@
 import asyncio
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, update
 
 from ratatosk.core.currency import currency_manager
 from ratatosk.core.dynamic_settings import dynamic_settings
-from ratatosk.db.models import UsageLog
+from ratatosk.db.models import ApiKey, UsageLog
 from ratatosk.db.session import async_session_maker
 
 
@@ -78,7 +79,8 @@ def convert_usd_to_active_currency(cost_usd: float) -> tuple[float, str]:
 
 async def record_usage_log(
     *,
-    user_id: str | None,
+    user_id: str | None = None,
+    api_key_id: str | None = None,
     provider: str,
     model: str,
     operation_type: str,
@@ -90,8 +92,8 @@ async def record_usage_log(
     message_id: str | None = None,
     attachment_id: str | None = None,
 ) -> UsageLog | None:
-    """Persist a telemetry/cost entry in `usage_logs`."""
-    if not user_id:
+    """Persist a telemetry/cost entry in `usage_logs` and atomically update `ApiKey.spent_usd`."""
+    if not user_id and not api_key_id:
         return None
 
     clean_model = model.strip().removeprefix("models/")
@@ -109,6 +111,7 @@ async def record_usage_log(
 
     entry = UsageLog(
         user_id=user_id,
+        api_key_id=api_key_id,
         conversation_id=conversation_id,
         message_id=message_id,
         attachment_id=attachment_id,
@@ -122,9 +125,120 @@ async def record_usage_log(
     )
     async with async_session_maker() as session:
         session.add(entry)
+        if api_key_id and resolved_usd > 0.0:
+            await session.execute(
+                update(ApiKey)
+                .where(ApiKey.id == api_key_id)
+                .values(spent_usd=ApiKey.spent_usd + resolved_usd)
+            )
         await session.commit()
         await session.refresh(entry)
     return entry
+
+
+async def get_api_key_period_spend_usd(
+    api_key_id: str, *, since: datetime
+) -> float:
+    """Return canonical USD spend for one API key since `since` (UTC)."""
+    async with async_session_maker() as session:
+        val = (
+            await session.execute(
+                select(func.coalesce(func.sum(UsageLog.cost_usd), 0.0)).where(
+                    UsageLog.api_key_id == api_key_id,
+                    UsageLog.created_at >= since,
+                )
+            )
+        ).scalar()
+    return round(float(val or 0.0), 8)
+
+
+async def get_usage_summary(
+    *,
+    user_id: str | None = None,
+    api_key_id: str | None = None,
+    days: int | None = 30,
+) -> dict[str, Any]:
+    """Aggregate usage & cost breakdown by model, provider, operation_type, and API key."""
+    filters = []
+    if user_id is not None:
+        filters.append(UsageLog.user_id == user_id)
+    if api_key_id is not None:
+        filters.append(UsageLog.api_key_id == api_key_id)
+    since_dt: datetime | None = None
+    if days is not None and days > 0:
+        since_dt = datetime.now(UTC) - timedelta(days=days)
+        filters.append(UsageLog.created_at >= since_dt)
+
+    async with async_session_maker() as session:
+        tot_row = (
+            await session.execute(
+                select(
+                    func.count(UsageLog.id),
+                    func.coalesce(func.sum(UsageLog.input_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.output_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.thoughts_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.cost_usd), 0.0),
+                ).where(*filters)
+            )
+        ).one()
+
+        def _group_query(col):
+            return (
+                select(
+                    col,
+                    func.count(UsageLog.id),
+                    func.coalesce(func.sum(UsageLog.input_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.output_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.thoughts_tokens), 0),
+                    func.coalesce(func.sum(UsageLog.cost_usd), 0.0),
+                )
+                .where(*filters)
+                .group_by(col)
+                .order_by(func.coalesce(func.sum(UsageLog.cost_usd), 0.0).desc())
+            )
+
+        by_model_rows = (await session.execute(_group_query(UsageLog.model))).all()
+        by_provider_rows = (await session.execute(_group_query(UsageLog.provider))).all()
+        by_op_rows = (await session.execute(_group_query(UsageLog.operation_type))).all()
+        by_key_rows = (await session.execute(_group_query(UsageLog.api_key_id))).all()
+
+    def _fmt_bucket(rows, key_name: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for k, cnt, in_t, out_t, th_t, usd in rows:
+            f_usd = round(float(usd or 0.0), 8)
+            conv, cur = convert_usd_to_active_currency(f_usd)
+            out.append(
+                {
+                    key_name: str(k) if k is not None else None,
+                    "requests": int(cnt or 0),
+                    "input_tokens": int(in_t or 0),
+                    "output_tokens": int(out_t or 0),
+                    "thoughts_tokens": int(th_t or 0),
+                    "cost_usd": f_usd,
+                    "cost": conv,
+                    "currency": cur,
+                }
+            )
+        return out
+
+    total_usd = round(float(tot_row[4] or 0.0), 8)
+    total_conv, currency = convert_usd_to_active_currency(total_usd)
+    return {
+        "window_days": days,
+        "since": since_dt.isoformat() if since_dt else None,
+        "requests": int(tot_row[0] or 0),
+        "input_tokens": int(tot_row[1] or 0),
+        "output_tokens": int(tot_row[2] or 0),
+        "thoughts_tokens": int(tot_row[3] or 0),
+        "total_tokens": int(tot_row[1] or 0) + int(tot_row[2] or 0) + int(tot_row[3] or 0),
+        "cost_usd": total_usd,
+        "cost": total_conv,
+        "currency": currency,
+        "by_model": _fmt_bucket(by_model_rows, "model"),
+        "by_provider": _fmt_bucket(by_provider_rows, "provider"),
+        "by_operation": _fmt_bucket(by_op_rows, "operation_type"),
+        "by_api_key": _fmt_bucket(by_key_rows, "api_key_id"),
+    }
 
 
 async def link_usage_logs_to_message(

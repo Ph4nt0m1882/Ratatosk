@@ -62,6 +62,28 @@ def sync_schema_columns(sync_conn: Connection) -> None:
                     text(f"ALTER TABLE {tbl} ADD COLUMN content_hash VARCHAR(64)")
                 )
 
+    if "usage_logs" in table_names:
+        cols_by_name = {col["name"]: col for col in insp.get_columns("usage_logs")}
+        if "api_key_id" not in cols_by_name:
+            sync_conn.execute(
+                text(
+                    "ALTER TABLE usage_logs ADD COLUMN api_key_id VARCHAR(36) "
+                    "REFERENCES api_keys(id) ON DELETE SET NULL"
+                )
+            )
+            sync_conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_usage_logs_api_key_created "
+                    "ON usage_logs (api_key_id, created_at)"
+                )
+            )
+        if dialect == "postgresql" and not cols_by_name.get("user_id", {}).get(
+            "nullable", True
+        ):
+            sync_conn.execute(
+                text("ALTER TABLE usage_logs ALTER COLUMN user_id DROP NOT NULL")
+            )
+
 
 async def get_db() -> AsyncGenerator[AsyncSession]:
     async with async_session_maker() as session:

@@ -39,15 +39,49 @@ Table user_sessions [headercolor: #2563EB] {
   created_at timestamptz [not null]
 }
 
+Table api_keys [headercolor: #7C3AED] {
+  id varchar(36) [pk]
+  user_id varchar(36) [null, note: 'null = standalone guest virtual card (no Ratatosk account required); set = user-bound card']
+  created_by_user_id varchar(36) [null, note: 'Creator/issuer user ID']
+  policy_id varchar(36) [null, note: 'Optional AccessPolicy profile bound to a guest or custom card']
+  name varchar(150) [not null]
+  guest_name varchar(150) [null, note: 'Optional recipient label for guest cards']
+  key_prefix varchar(32) [not null, note: 'Safe display prefix (e.g. rk_live_a1b2c3d4)']
+  key_hash varchar(64) [unique, not null, note: 'SHA-256 hex digest of secret key']
+  is_active boolean [not null, default: true, note: 'Revolut-style instant freeze/unfreeze toggle']
+  revoked_at timestamptz [null, note: 'Permanent revocation timestamp']
+  is_disposable boolean [not null, default: false, note: 'Single-use/ephemeral card that auto-revokes once max_requests is reached']
+  max_requests integer [null, note: 'Optional request cap (defaults to 1 when is_disposable=true)']
+  max_total_cost_usd float [null, note: 'Lifetime USD budget cap']
+  daily_cost_limit_usd float [null, note: 'UTC daily USD budget cap']
+  monthly_cost_limit_usd float [null, note: 'UTC monthly USD budget cap']
+  allowed_models jsonb [null, note: 'Optional card-level model whitelist (globs supported)']
+  blocked_models jsonb [null, note: 'Optional card-level model blacklist (globs supported)']
+  allow_ratatosk_context boolean [not null, default: false, note: 'Allow opt-in Ratatosk RAG/rules/persona enrichment on /v1 calls']
+  expires_at timestamptz [null]
+  last_used_at timestamptz [null]
+  request_count integer [not null, default: 0]
+  spent_usd float [not null, default: 0]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id) [name: 'ix_api_keys_user']
+    (key_hash) [unique, name: 'ix_api_keys_hash']
+    (is_active) [name: 'ix_api_keys_active']
+  }
+}
+
 Table usage_logs [headercolor: #7C3AED] {
   id varchar(36) [pk]
-  user_id varchar(36) [not null, note: 'Linked to user so telemetry survives conversation/item deletion']
+  user_id varchar(36) [null, note: 'Nullable for standalone guest API keys without a user account']
+  api_key_id varchar(36) [null, note: 'Optional link to the virtual API key that incurred this cost']
   conversation_id varchar(36) [null, note: 'Optional link for 1-query conversation total cost']
   message_id varchar(36) [null, note: 'Optional link to the message that incurred this cost']
   attachment_id varchar(36) [null, note: 'Optional link to a generated attachment (image, audio, video)']
   provider varchar(50) [not null]
   model varchar(100) [not null]
-  operation_type varchar(50) [not null, note: 'chat, image_gen, embedding, inspect_worker']
+  operation_type varchar(50) [not null, note: 'chat, image_gen, embedding, inspect_worker, openai_api, openai_embedding, openai_image_gen, openai_tts, openai_audio']
   input_tokens integer [not null, default: 0]
   output_tokens integer [not null, default: 0]
   thoughts_tokens integer [not null, default: 0]
@@ -58,6 +92,7 @@ Table usage_logs [headercolor: #7C3AED] {
     (conversation_id) [name: 'ix_usage_logs_conv']
     (attachment_id) [name: 'ix_usage_logs_att']
     (user_id, created_at) [name: 'ix_usage_logs_user_created']
+    (api_key_id, created_at) [name: 'ix_usage_logs_api_key_created']
   }
 }
 
@@ -326,7 +361,11 @@ Table modules [headercolor: #7C3AED] {
 
 Ref: users.policy_id >? access_policies.id [delete: set null]
 Ref: user_sessions.user_id > users.id [delete: cascade]
-Ref: usage_logs.user_id > users.id [delete: cascade]
+Ref: api_keys.user_id >? users.id [delete: cascade]
+Ref: api_keys.created_by_user_id >? users.id [delete: set null]
+Ref: api_keys.policy_id >? access_policies.id [delete: set null]
+Ref: usage_logs.user_id >? users.id [delete: cascade]
+Ref: usage_logs.api_key_id >? api_keys.id [delete: set null]
 Ref: usage_logs.conversation_id >? conversations.id [delete: set null]
 Ref: usage_logs.message_id >? messages.id [delete: set null]
 Ref: usage_logs.attachment_id >? attachments.id [delete: set null]

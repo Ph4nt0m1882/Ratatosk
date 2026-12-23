@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -104,94 +101,46 @@ abstract class AppLocalizations {
   /// **'Ratatosk'**
   String get appTitle;
 
-  /// No description provided for @loginTagline.
+  /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
-  /// **'Unified AI orchestrator on Yggdrasil'**
-  String get loginTagline;
-
-  /// No description provided for @loginServerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Ratatosk Server'**
-  String get loginServerLabel;
-
-  /// No description provided for @loginUsernameLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Username'**
-  String get loginUsernameLabel;
-
-  /// No description provided for @loginPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Password'**
-  String get loginPasswordLabel;
-
-  /// No description provided for @loginSubmitButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in'**
-  String get loginSubmitButton;
-
-  /// No description provided for @loginOfflinePreview.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore interface offline'**
-  String get loginOfflinePreview;
-
-  /// No description provided for @themeButtonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Theme: {themeName}'**
-  String themeButtonLabel(String themeName);
-
-  /// No description provided for @languageLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get languageLabel;
-
-  /// No description provided for @languageEnglish.
-  ///
-  /// In en, this message translates to:
-  /// **'English'**
-  String get languageEnglish;
-
-  /// No description provided for @languageFrench.
-  ///
-  /// In en, this message translates to:
-  /// **'Français'**
-  String get languageFrench;
+  /// **'Universal, open-source & self-hosted AI orchestrator'**
+  String get appTagline;
 
   /// No description provided for @sidebarSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Chat notebook'**
+  /// **'Conversation notebook'**
   String get sidebarSubtitle;
 
   /// No description provided for @sidebarCollapseTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Collapse notebook'**
+  /// **'Collapse sidebar'**
   String get sidebarCollapseTooltip;
+
+  /// No description provided for @sidebarExpandTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Show notebook'**
+  String get sidebarExpandTooltip;
 
   /// No description provided for @sidebarNewChat.
   ///
   /// In en, this message translates to:
-  /// **'New chat'**
+  /// **'New conversation'**
   String get sidebarNewChat;
 
   /// No description provided for @sidebarMyChats.
   ///
   /// In en, this message translates to:
-  /// **'My chats'**
+  /// **'My conversations'**
   String get sidebarMyChats;
 
   /// No description provided for @sidebarEmptyChats.
   ///
   /// In en, this message translates to:
-  /// **'No stories yet.\nAsk your first question!'**
+  /// **'No conversations yet.\nAsk anything or pick a space!'**
   String get sidebarEmptyChats;
 
   /// No description provided for @sidebarRoleAdmin.
@@ -209,104 +158,62 @@ abstract class AppLocalizations {
   /// No description provided for @sidebarOpenSettings.
   ///
   /// In en, this message translates to:
-  /// **'Open settings'**
-  String get sidebarOpenSettings;
-
-  /// No description provided for @sidebarLogout.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign out'**
-  String get sidebarLogout;
-
-  /// No description provided for @topBarOpenChats.
-  ///
-  /// In en, this message translates to:
-  /// **'Chats'**
-  String get topBarOpenChats;
-
-  /// No description provided for @topBarOpenChatsTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Open chat notebook'**
-  String get topBarOpenChatsTooltip;
-
-  /// No description provided for @topBarThemeTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Change colors ({themeName})'**
-  String topBarThemeTooltip(String themeName);
-
-  /// No description provided for @topBarSettingsTooltip.
-  ///
-  /// In en, this message translates to:
   /// **'Settings'**
-  String get topBarSettingsTooltip;
+  String get sidebarOpenSettings;
 
   /// No description provided for @welcomeMorning.
   ///
   /// In en, this message translates to:
-  /// **'Good morning, {name}!'**
-  String welcomeMorning(String name);
+  /// **'Good morning!'**
+  String get welcomeMorning;
 
   /// No description provided for @welcomeAfternoon.
   ///
   /// In en, this message translates to:
-  /// **'Good afternoon, {name}!'**
-  String welcomeAfternoon(String name);
+  /// **'Good afternoon!'**
+  String get welcomeAfternoon;
 
   /// No description provided for @welcomeEvening.
   ///
   /// In en, this message translates to:
-  /// **'Good evening, {name}!'**
-  String welcomeEvening(String name);
+  /// **'Good evening!'**
+  String get welcomeEvening;
 
   /// No description provided for @welcomeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'What shall we discover, invent, or create today?'**
+  /// **'What would you like to explore, learn, build, or play today?'**
   String get welcomeSubtitle;
 
-  /// No description provided for @hubComingSoon.
+  /// No description provided for @composerPlaceholder.
   ///
   /// In en, this message translates to:
-  /// **'{modeName} — Coming soon ({details})'**
-  String hubComingSoon(String modeName, String details);
+  /// **'Write a message, /command, or @rule...'**
+  String get composerPlaceholder;
 
   /// No description provided for @hubDrawTitle.
   ///
   /// In en, this message translates to:
-  /// **'Imagine a drawing'**
+  /// **'Imagine & Draw'**
   String get hubDrawTitle;
 
   /// No description provided for @hubDrawSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Dedicated studio for image creation, retouching, and manipulation'**
+  /// **'Dedicated visual studio to generate, retouch, and compose images & media'**
   String get hubDrawSubtitle;
-
-  /// No description provided for @hubDrawDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Image editor & studio'**
-  String get hubDrawDetails;
 
   /// No description provided for @hubExploreTitle.
   ///
   /// In en, this message translates to:
-  /// **'Explore the world'**
+  /// **'Explore the World'**
   String get hubExploreTitle;
 
   /// No description provided for @hubExploreSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Interactive news map, research, and passion feed'**
+  /// **'Interactive live world map, deep web research, and passion tracking'**
   String get hubExploreSubtitle;
-
-  /// No description provided for @hubExploreDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'World news map, research & passions'**
-  String get hubExploreDetails;
 
   /// No description provided for @hubLearnTitle.
   ///
@@ -317,1154 +224,782 @@ abstract class AppLocalizations {
   /// No description provided for @hubLearnSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'NotebookLM-style studio: courses, emails, stories, and recipes'**
+  /// **'NotebookLM-style studio powered by your RAG documents, courses, and notes'**
   String get hubLearnSubtitle;
-
-  /// No description provided for @hubLearnDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Source notebooks, learning & writing'**
-  String get hubLearnDetails;
 
   /// No description provided for @hubPlayTitle.
   ///
   /// In en, this message translates to:
-  /// **'Play'**
+  /// **'Play with AI'**
   String get hubPlayTitle;
 
   /// No description provided for @hubPlaySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'AI Tamagotchi, procedural dungeons, and Layton-style riddles'**
+  /// **'AI Tamagotchi, procedural mystery dungeons, puzzles, and community mods'**
   String get hubPlaySubtitle;
 
-  /// No description provided for @hubPlayDetails.
+  /// No description provided for @backToHome.
   ///
   /// In en, this message translates to:
-  /// **'AI Tamagotchi, Mystery Dungeon & Riddles'**
-  String get hubPlayDetails;
-
-  /// No description provided for @welcomeResumeSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick up where you left off'**
-  String get welcomeResumeSection;
-
-  /// No description provided for @composerHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Write a message, @ to activate a rule, / for commands...'**
-  String get composerHint;
-
-  /// No description provided for @composerAttach.
-  ///
-  /// In en, this message translates to:
-  /// **'Attach'**
-  String get composerAttach;
-
-  /// No description provided for @composerAttachTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Attach an image or file'**
-  String get composerAttachTooltip;
-
-  /// No description provided for @composerSend.
-  ///
-  /// In en, this message translates to:
-  /// **'Send'**
-  String get composerSend;
-
-  /// No description provided for @composerSending.
-  ///
-  /// In en, this message translates to:
-  /// **'Working...'**
-  String get composerSending;
-
-  /// No description provided for @composerChangeModelTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Change model for this message'**
-  String get composerChangeModelTooltip;
-
-  /// No description provided for @composerWebTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose web search mode'**
-  String get composerWebTooltip;
-
-  /// No description provided for @webOffTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Offline'**
-  String get webOffTitle;
-
-  /// No description provided for @webOffDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Answers using internal knowledge only'**
-  String get webOffDesc;
-
-  /// No description provided for @webStandardTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Internet'**
-  String get webStandardTitle;
-
-  /// No description provided for @webStandardDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Searches the web when needed'**
-  String get webStandardDesc;
-
-  /// No description provided for @webDeepTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deep Web'**
-  String get webDeepTitle;
-
-  /// No description provided for @webDeepDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Explores and cross-checks multiple sources'**
-  String get webDeepDesc;
-
-  /// No description provided for @composerMemoryTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose conversation memory'**
-  String get composerMemoryTooltip;
-
-  /// No description provided for @memEcoTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Eco Memory'**
-  String get memEcoTitle;
-
-  /// No description provided for @memEcoDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Keeps key context efficiently (recommended)'**
-  String get memEcoDesc;
-
-  /// No description provided for @memAutoTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto Memory'**
-  String get memAutoTitle;
-
-  /// No description provided for @memAutoDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically adapts history to your prompt'**
-  String get memAutoDesc;
-
-  /// No description provided for @memFullTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Full Memory'**
-  String get memFullTitle;
-
-  /// No description provided for @memFullDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Reads the entire conversation history'**
-  String get memFullDesc;
-
-  /// No description provided for @memFixedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Short Memory'**
-  String get memFixedTitle;
-
-  /// No description provided for @memFixedDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Only keeps the most recent messages'**
-  String get memFixedDesc;
-
-  /// No description provided for @memNoneTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No Memory'**
-  String get memNoneTitle;
-
-  /// No description provided for @memNoneDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Every message starts from a blank slate'**
-  String get memNoneDesc;
-
-  /// No description provided for @msgInternalThinking.
-  ///
-  /// In en, this message translates to:
-  /// **'Internal reasoning'**
-  String get msgInternalThinking;
-
-  /// No description provided for @msgCopyCode.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy'**
-  String get msgCopyCode;
-
-  /// No description provided for @msgCopiedCode.
-  ///
-  /// In en, this message translates to:
-  /// **'Copied'**
-  String get msgCopiedCode;
-
-  /// No description provided for @msgDownloadTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Download'**
-  String get msgDownloadTooltip;
-
-  /// No description provided for @modelSelectorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Select a model'**
-  String get modelSelectorTitle;
-
-  /// No description provided for @modelSelectorRefreshTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh from GitHub registry'**
-  String get modelSelectorRefreshTooltip;
-
-  /// No description provided for @modelSelectorSearchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search a model (Argon, Carbon, Hydrogen, Gemma...)'**
-  String get modelSelectorSearchHint;
-
-  /// No description provided for @modelSelectorEmptySearch.
-  ///
-  /// In en, this message translates to:
-  /// **'No model matches \"{query}\".'**
-  String modelSelectorEmptySearch(String query);
-
-  /// No description provided for @modelSelectorFavorites.
-  ///
-  /// In en, this message translates to:
-  /// **'Favorites ({count})'**
-  String modelSelectorFavorites(int count);
-
-  /// No description provided for @modelSelectorCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} models'**
-  String modelSelectorCount(int count);
-
-  /// No description provided for @modelSelectorRecommendedSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended models'**
-  String get modelSelectorRecommendedSection;
-
-  /// No description provided for @modelSelectorAllModels.
-  ///
-  /// In en, this message translates to:
-  /// **'All models ({count})'**
-  String modelSelectorAllModels(int count);
-
-  /// No description provided for @modelSelectorRecommendedBadge.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended'**
-  String get modelSelectorRecommendedBadge;
-
-  /// No description provided for @modelSelectorFreeLocal.
-  ///
-  /// In en, this message translates to:
-  /// **'Free / Local'**
-  String get modelSelectorFreeLocal;
-
-  /// No description provided for @modelSelectorAddFav.
-  ///
-  /// In en, this message translates to:
-  /// **'Add to favorites'**
-  String get modelSelectorAddFav;
-
-  /// No description provided for @modelSelectorRemoveFav.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from favorites'**
-  String get modelSelectorRemoveFav;
+  /// **'Back to home'**
+  String get backToHome;
 
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Settings'**
+  /// **'Settings & Studio'**
   String get settingsTitle;
 
-  /// No description provided for @settingsClose.
+  /// No description provided for @settingsAccountCards.
   ///
   /// In en, this message translates to:
-  /// **'Close'**
-  String get settingsClose;
+  /// **'Account, API Cards & Costs'**
+  String get settingsAccountCards;
 
-  /// No description provided for @settingsNavGeneralTitle.
+  /// No description provided for @settingsCustomizations.
   ///
   /// In en, this message translates to:
-  /// **'My Space'**
-  String get settingsNavGeneralTitle;
+  /// **'AI Studio (Persona, Rules, Skills, Hooks)'**
+  String get settingsCustomizations;
 
-  /// No description provided for @settingsNavGeneralSub.
+  /// No description provided for @settingsModules.
   ///
   /// In en, this message translates to:
-  /// **'Profile, language & tools'**
-  String get settingsNavGeneralSub;
+  /// **'Modules & Connectors'**
+  String get settingsModules;
 
-  /// No description provided for @settingsNavThemesTitle.
+  /// No description provided for @settingsAppearance.
   ///
   /// In en, this message translates to:
-  /// **'Colors & Themes'**
-  String get settingsNavThemesTitle;
+  /// **'Appearance & Accessibility'**
+  String get settingsAppearance;
 
-  /// No description provided for @settingsNavThemesSub.
+  /// No description provided for @settingsAdmin.
   ///
   /// In en, this message translates to:
-  /// **'Change visual mood'**
-  String get settingsNavThemesSub;
+  /// **'Server, Governance & Docker'**
+  String get settingsAdmin;
 
-  /// No description provided for @settingsNavA11yTitle.
+  /// No description provided for @settingsAbout.
   ///
   /// In en, this message translates to:
-  /// **'Visual Comfort'**
-  String get settingsNavA11yTitle;
+  /// **'About & Open Source Credits'**
+  String get settingsAbout;
 
-  /// No description provided for @settingsNavA11ySub.
+  /// No description provided for @navChat.
   ///
   /// In en, this message translates to:
-  /// **'Colorblindness & contrast'**
-  String get settingsNavA11ySub;
+  /// **'Home & Chat'**
+  String get navChat;
 
-  /// No description provided for @settingsNavAdminTitle.
+  /// No description provided for @navAppearance.
   ///
   /// In en, this message translates to:
-  /// **'Administration'**
-  String get settingsNavAdminTitle;
+  /// **'Appearance'**
+  String get navAppearance;
 
-  /// No description provided for @settingsNavAdminSub.
+  /// No description provided for @navAbout.
   ///
   /// In en, this message translates to:
-  /// **'Server & System Prompts'**
-  String get settingsNavAdminSub;
+  /// **'About & Credits'**
+  String get navAbout;
 
-  /// No description provided for @themesSectionTitle.
+  /// No description provided for @cmdPaletteHint.
   ///
   /// In en, this message translates to:
-  /// **'Appearance Settings'**
-  String get themesSectionTitle;
+  /// **'Type a command or search... (Ctrl+K)'**
+  String get cmdPaletteHint;
 
-  /// No description provided for @themesSectionSubtitle.
+  /// No description provided for @cmdPaletteEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Choose the application theme. \"HC\" themes provide high contrast.'**
-  String get themesSectionSubtitle;
+  /// **'No matching command.'**
+  String get cmdPaletteEmpty;
 
-  /// No description provided for @themesSystemHeader.
+  /// No description provided for @cmdToggleLanguage.
   ///
   /// In en, this message translates to:
-  /// **'System Themes'**
-  String get themesSystemHeader;
+  /// **'Switch language (FR / EN)'**
+  String get cmdToggleLanguage;
 
-  /// No description provided for @themesCustomHeader.
+  /// No description provided for @cmdOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get cmdOpenSettings;
+
+  /// No description provided for @cmdOpenAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Open theme studio'**
+  String get cmdOpenAppearance;
+
+  /// No description provided for @cmdOpenAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Open About & Credits'**
+  String get cmdOpenAbout;
+
+  /// No description provided for @cmdSplitPane.
+  ///
+  /// In en, this message translates to:
+  /// **'Open side-by-side:'**
+  String get cmdSplitPane;
+
+  /// No description provided for @catNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Spaces'**
+  String get catNavigation;
+
+  /// No description provided for @catAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get catAppearance;
+
+  /// No description provided for @catWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get catWorkspace;
+
+  /// No description provided for @catSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get catSystem;
+
+  /// No description provided for @workspaceDetachTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Detach into a new window'**
+  String get workspaceDetachTooltip;
+
+  /// No description provided for @workspaceCloseTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Close pane'**
+  String get workspaceCloseTooltip;
+
+  /// No description provided for @workspaceReattach.
+  ///
+  /// In en, this message translates to:
+  /// **'Reattach'**
+  String get workspaceReattach;
+
+  /// No description provided for @themeStudioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & Themes'**
+  String get themeStudioTitle;
+
+  /// No description provided for @themeStudioSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'6 built-in themes, 4 color-vision palettes, and your custom creations.'**
+  String get themeStudioSubtitle;
+
+  /// No description provided for @themeSectionSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System & Lore Themes (6)'**
+  String get themeSectionSystem;
+
+  /// No description provided for @themeSectionAccessibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Color-Vision Accessibility (4)'**
+  String get themeSectionAccessibility;
+
+  /// No description provided for @themeSectionCustom.
   ///
   /// In en, this message translates to:
   /// **'Custom Themes'**
-  String get themesCustomHeader;
+  String get themeSectionCustom;
 
-  /// No description provided for @themesCreateButton.
+  /// No description provided for @themeCreateCustom.
   ///
   /// In en, this message translates to:
-  /// **'Create a theme'**
-  String get themesCreateButton;
+  /// **'Create custom theme'**
+  String get themeCreateCustom;
 
-  /// No description provided for @a11ySectionTitle.
+  /// No description provided for @themeNameLabel.
   ///
   /// In en, this message translates to:
-  /// **'Accessibility & Colorblindness'**
-  String get a11ySectionTitle;
+  /// **'Theme name'**
+  String get themeNameLabel;
 
-  /// No description provided for @a11ySectionSubtitle.
+  /// No description provided for @themeNameHint.
   ///
   /// In en, this message translates to:
-  /// **'High-legibility palettes calibrated for protanopia, deuteranopia, tritanopia, and achromatopsia.'**
-  String get a11ySectionSubtitle;
+  /// **'e.g. Nordic Dusk'**
+  String get themeNameHint;
 
-  /// No description provided for @a11yModesHeader.
+  /// No description provided for @themeDarkMode.
   ///
   /// In en, this message translates to:
-  /// **'Accessibility Themes (4 modes)'**
-  String get a11yModesHeader;
+  /// **'Dark palette'**
+  String get themeDarkMode;
 
-  /// No description provided for @generalSectionTitle.
+  /// No description provided for @themeAccentLabel.
   ///
   /// In en, this message translates to:
-  /// **'General Settings'**
-  String get generalSectionTitle;
+  /// **'Accent color'**
+  String get themeAccentLabel;
 
-  /// No description provided for @generalSectionSubtitle.
+  /// No description provided for @themeBackgroundLabel.
   ///
   /// In en, this message translates to:
-  /// **'Manage your language, profile, and personal MCP tool servers.'**
-  String get generalSectionSubtitle;
+  /// **'Background'**
+  String get themeBackgroundLabel;
 
-  /// No description provided for @generalAccountHeader.
+  /// No description provided for @themeSave.
   ///
   /// In en, this message translates to:
-  /// **'My Account'**
-  String get generalAccountHeader;
+  /// **'Save theme'**
+  String get themeSave;
 
-  /// No description provided for @generalConnectedUser.
+  /// No description provided for @themeSaved.
   ///
   /// In en, this message translates to:
-  /// **'Signed in as'**
-  String get generalConnectedUser;
+  /// **'Saved'**
+  String get themeSaved;
 
-  /// No description provided for @generalRoleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Role'**
-  String get generalRoleLabel;
-
-  /// No description provided for @generalRoleAdmin.
-  ///
-  /// In en, this message translates to:
-  /// **'Administrator'**
-  String get generalRoleAdmin;
-
-  /// No description provided for @generalRoleStandard.
-  ///
-  /// In en, this message translates to:
-  /// **'Standard user'**
-  String get generalRoleStandard;
-
-  /// No description provided for @generalBackendServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Backend server'**
-  String get generalBackendServer;
-
-  /// No description provided for @generalActiveTheme.
-  ///
-  /// In en, this message translates to:
-  /// **'Active theme'**
-  String get generalActiveTheme;
-
-  /// No description provided for @generalUsernameField.
-  ///
-  /// In en, this message translates to:
-  /// **'Username'**
-  String get generalUsernameField;
-
-  /// No description provided for @generalEmailField.
-  ///
-  /// In en, this message translates to:
-  /// **'Email (optional)'**
-  String get generalEmailField;
-
-  /// No description provided for @generalPasswordField.
-  ///
-  /// In en, this message translates to:
-  /// **'New password (leave blank to keep)'**
-  String get generalPasswordField;
-
-  /// No description provided for @generalUpdateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Update'**
-  String get generalUpdateButton;
-
-  /// No description provided for @generalProfileUpdated.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile updated successfully.'**
-  String get generalProfileUpdated;
-
-  /// No description provided for @generalMcpHeader.
-  ///
-  /// In en, this message translates to:
-  /// **'MCP Servers ({count})'**
-  String generalMcpHeader(int count);
-
-  /// No description provided for @generalMcpImportJson.
-  ///
-  /// In en, this message translates to:
-  /// **'Import JSON'**
-  String get generalMcpImportJson;
-
-  /// No description provided for @generalMcpAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get generalMcpAdd;
-
-  /// No description provided for @generalMcpEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No MCP server configured. Add a server or import a JSON config to extend available tools.'**
-  String get generalMcpEmpty;
-
-  /// No description provided for @adminRestricted.
-  ///
-  /// In en, this message translates to:
-  /// **'Restricted to administrators.'**
-  String get adminRestricted;
-
-  /// No description provided for @adminSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Administration'**
-  String get adminSectionTitle;
-
-  /// No description provided for @adminSectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'System Prompts management (admin only), server settings, users, and global MCP.'**
-  String get adminSectionSubtitle;
-
-  /// No description provided for @adminTabPrompts.
-  ///
-  /// In en, this message translates to:
-  /// **'System Prompts ({count})'**
-  String adminTabPrompts(int count);
-
-  /// No description provided for @adminTabServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Server Settings'**
-  String get adminTabServer;
-
-  /// No description provided for @adminTabUsers.
-  ///
-  /// In en, this message translates to:
-  /// **'Users ({count})'**
-  String adminTabUsers(int count);
-
-  /// No description provided for @adminTabGlobalMcp.
-  ///
-  /// In en, this message translates to:
-  /// **'Global MCP ({count})'**
-  String adminTabGlobalMcp(int count);
-
-  /// No description provided for @commonCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get commonCancel;
-
-  /// No description provided for @commonSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Save'**
-  String get commonSave;
-
-  /// No description provided for @commonDelete.
+  /// No description provided for @themeDelete.
   ///
   /// In en, this message translates to:
   /// **'Delete'**
-  String get commonDelete;
+  String get themeDelete;
 
-  /// No description provided for @commonRefresh.
+  /// No description provided for @themeConfirmDelete.
   ///
   /// In en, this message translates to:
-  /// **'Refresh'**
-  String get commonRefresh;
+  /// **'Confirm?'**
+  String get themeConfirmDelete;
 
-  /// No description provided for @signalsLabel.
+  /// No description provided for @themeCancel.
   ///
   /// In en, this message translates to:
-  /// **'Signals'**
-  String get signalsLabel;
+  /// **'Cancel'**
+  String get themeCancel;
 
-  /// No description provided for @signalsSubtitle.
+  /// No description provided for @aboutSpecsHeading.
   ///
   /// In en, this message translates to:
-  /// **'Choose which live details accompany your message.'**
-  String get signalsSubtitle;
+  /// **'Technical specifications'**
+  String get aboutSpecsHeading;
 
-  /// No description provided for @signalsExpandTooltip.
+  /// No description provided for @aboutCreditsHeading.
   ///
   /// In en, this message translates to:
-  /// **'Expand signals'**
-  String get signalsExpandTooltip;
+  /// **'Open Source credits & acknowledgements'**
+  String get aboutCreditsHeading;
 
-  /// No description provided for @signalsCollapseTooltip.
+  /// No description provided for @aboutSecretsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Collapse signals'**
-  String get signalsCollapseTooltip;
+  /// **'Hidden details found'**
+  String get aboutSecretsLabel;
 
-  /// No description provided for @signalsDateTimeTitle.
+  /// No description provided for @tutoHowItWorks.
   ///
   /// In en, this message translates to:
-  /// **'Date & Time'**
-  String get signalsDateTimeTitle;
+  /// **'How does this space work?'**
+  String get tutoHowItWorks;
 
-  /// No description provided for @signalsDateTimeDesc.
+  /// No description provided for @tutoSpaceSummary.
   ///
   /// In en, this message translates to:
-  /// **'Local clock & timezone'**
-  String get signalsDateTimeDesc;
+  /// **'Each card on the home screen is a full integrated workspace — not just a prompt template. You can even open it side-by-side with your chat.'**
+  String get tutoSpaceSummary;
 
-  /// No description provided for @signalsLocaleTitle.
+  /// No description provided for @tutoWorkspaceStep1.
   ///
   /// In en, this message translates to:
-  /// **'App Language'**
-  String get signalsLocaleTitle;
+  /// **'Click a concept card to enter its dedicated interactive studio.'**
+  String get tutoWorkspaceStep1;
 
-  /// No description provided for @signalsLocaleDesc.
+  /// No description provided for @tutoWorkspaceStep2.
   ///
   /// In en, this message translates to:
-  /// **'Active UI language'**
-  String get signalsLocaleDesc;
+  /// **'Use the split icon on a card to keep your chat open next to it.'**
+  String get tutoWorkspaceStep2;
 
-  /// No description provided for @signalsDeviceTitle.
+  /// No description provided for @tutoWorkspaceStep3.
   ///
   /// In en, this message translates to:
-  /// **'Device'**
-  String get signalsDeviceTitle;
+  /// **'Open Settings (bottom-left) anytime for themes, API cards, skills, or server setup.'**
+  String get tutoWorkspaceStep3;
 
-  /// No description provided for @signalsLocationTitle.
+  /// No description provided for @placeholderLotReady.
   ///
   /// In en, this message translates to:
-  /// **'Location'**
-  String get signalsLocationTitle;
+  /// **'Integrated workspace scaffold ready — connecting to backend endpoints in its dedicated milestone.'**
+  String get placeholderLotReady;
 
-  /// No description provided for @signalsLocationDesc.
+  /// No description provided for @actionOpenSplit.
   ///
   /// In en, this message translates to:
-  /// **'City or coordinates'**
-  String get signalsLocationDesc;
+  /// **'Split view'**
+  String get actionOpenSplit;
 
-  /// No description provided for @signalsWeatherTitle.
+  /// No description provided for @eggSquirrelTitle.
   ///
   /// In en, this message translates to:
-  /// **'Local Weather'**
-  String get signalsWeatherTitle;
+  /// **'Yggdrasil\'s Messenger'**
+  String get eggSquirrelTitle;
 
-  /// No description provided for @signalsWeatherDesc.
+  /// No description provided for @eggSquirrelMessage.
   ///
   /// In en, this message translates to:
-  /// **'Live sky & temperature'**
-  String get signalsWeatherDesc;
+  /// **'Ratatosk sprints across the World Tree — zero dropped frames!'**
+  String get eggSquirrelMessage;
 
-  /// No description provided for @signalsClipboardTitle.
+  /// No description provided for @eggVersionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Clipboard'**
-  String get signalsClipboardTitle;
+  /// **'Open Source Craft'**
+  String get eggVersionTitle;
 
-  /// No description provided for @signalsClipboardDesc.
+  /// No description provided for @eggVersionMessage.
   ///
   /// In en, this message translates to:
-  /// **'Attach copied text'**
-  String get signalsClipboardDesc;
+  /// **'Built with zero generic Material bloat and full respect for your RAM.'**
+  String get eggVersionMessage;
 
-  /// No description provided for @signalsCityHint.
+  /// No description provided for @eggLoreTitle.
   ///
   /// In en, this message translates to:
-  /// **'Search street, address, or city...'**
-  String get signalsCityHint;
+  /// **'Between Eagle and Dragon'**
+  String get eggLoreTitle;
 
-  /// No description provided for @signalsDetectButton.
+  /// No description provided for @eggLoreMessage.
   ///
   /// In en, this message translates to:
-  /// **'Locate me'**
-  String get signalsDetectButton;
+  /// **'Secret command unlocked: Yggdrasil watches over Nidhogg.'**
+  String get eggLoreMessage;
 
-  /// No description provided for @signalsCoarseLocationHint.
+  /// No description provided for @authPanelTitle.
   ///
   /// In en, this message translates to:
-  /// **'Approximate network position — click the map or search your street for exact precision'**
-  String get signalsCoarseLocationHint;
+  /// **'Connect to Ratatosk server'**
+  String get authPanelTitle;
 
-  /// No description provided for @signalsStagingEmpty.
+  /// No description provided for @authServerOnline.
   ///
   /// In en, this message translates to:
-  /// **'Click to attach an image or file to your message'**
-  String get signalsStagingEmpty;
+  /// **'Server online'**
+  String get authServerOnline;
 
-  /// No description provided for @signalsMapClickHint.
+  /// No description provided for @authServerOffline.
   ///
   /// In en, this message translates to:
-  /// **'Click anywhere on the map to place your exact pin'**
-  String get signalsMapClickHint;
+  /// **'Server offline'**
+  String get authServerOffline;
 
-  /// No description provided for @signalsWeatherNeedLocation.
+  /// No description provided for @authServerUrlLabel.
   ///
   /// In en, this message translates to:
-  /// **'Select a location on the map first to load live local weather.'**
-  String get signalsWeatherNeedLocation;
+  /// **'Server URL'**
+  String get authServerUrlLabel;
 
-  /// No description provided for @signalsOpenMapButton.
+  /// No description provided for @authTestConnection.
   ///
   /// In en, this message translates to:
-  /// **'Choose on map'**
-  String get signalsOpenMapButton;
+  /// **'Check'**
+  String get authTestConnection;
 
-  /// No description provided for @signalsClipboardEmpty.
+  /// No description provided for @authUsernameLabel.
   ///
   /// In en, this message translates to:
-  /// **'Your clipboard is currently empty.'**
-  String get signalsClipboardEmpty;
+  /// **'Username'**
+  String get authUsernameLabel;
 
-  /// No description provided for @signalsClipboardRefresh.
+  /// No description provided for @authPasswordLabel.
   ///
   /// In en, this message translates to:
-  /// **'Read clipboard'**
-  String get signalsClipboardRefresh;
+  /// **'Password'**
+  String get authPasswordLabel;
 
-  /// No description provided for @signalsSharedBadge.
+  /// No description provided for @authRememberMe.
   ///
   /// In en, this message translates to:
-  /// **'Shared with message'**
-  String get signalsSharedBadge;
+  /// **'Stay signed in'**
+  String get authRememberMe;
 
-  /// No description provided for @signalsNotSharedBadge.
+  /// No description provided for @authSignInButton.
   ///
   /// In en, this message translates to:
-  /// **'Not shared'**
-  String get signalsNotSharedBadge;
+  /// **'Sign in'**
+  String get authSignInButton;
 
-  /// No description provided for @signalsAttachmentsLabel.
+  /// No description provided for @authSignOutButton.
   ///
   /// In en, this message translates to:
-  /// **'Attachments'**
-  String get signalsAttachmentsLabel;
+  /// **'Sign out'**
+  String get authSignOutButton;
 
-  /// No description provided for @settingsNavCustomizationsTitle.
+  /// No description provided for @authDisconnectedTitle.
   ///
   /// In en, this message translates to:
-  /// **'AI Context'**
-  String get settingsNavCustomizationsTitle;
+  /// **'Not signed in'**
+  String get authDisconnectedTitle;
 
-  /// No description provided for @settingsNavCustomizationsSub.
+  /// No description provided for @authTapToSignIn.
   ///
   /// In en, this message translates to:
-  /// **'Persona, rules & /commands'**
-  String get settingsNavCustomizationsSub;
+  /// **'Click to sign in'**
+  String get authTapToSignIn;
 
-  /// No description provided for @custSectionTitle.
+  /// No description provided for @chatNoModels.
   ///
   /// In en, this message translates to:
-  /// **'Dynamic AI Context'**
-  String get custSectionTitle;
+  /// **'No models available'**
+  String get chatNoModels;
 
-  /// No description provided for @custSectionSubtitle.
+  /// No description provided for @chatAttachTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Shape your Persona memory, behavioral Rules (@), and Slash Commands (/).'**
-  String get custSectionSubtitle;
+  /// **'Attach a file'**
+  String get chatAttachTooltip;
 
-  /// No description provided for @custTabPersona.
+  /// No description provided for @chatConnectPromptHint.
   ///
   /// In en, this message translates to:
-  /// **'Persona ({count})'**
-  String custTabPersona(int count);
+  /// **'Sign in to your server to start chatting...'**
+  String get chatConnectPromptHint;
 
-  /// No description provided for @custTabRules.
+  /// No description provided for @chatStopTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Rules ({count})'**
-  String custTabRules(int count);
+  /// **'Stop generating'**
+  String get chatStopTooltip;
 
-  /// No description provided for @custTabCommands.
+  /// No description provided for @chatSendTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Commands ({count})'**
-  String custTabCommands(int count);
+  /// **'Send message'**
+  String get chatSendTooltip;
 
-  /// No description provided for @custOfflineNotice.
+  /// No description provided for @chatSelectModel.
   ///
   /// In en, this message translates to:
-  /// **'Connect to a live Ratatosk server to manage Persona, Rules, and Commands.'**
-  String get custOfflineNotice;
+  /// **'Select model'**
+  String get chatSelectModel;
 
-  /// No description provided for @custScopeGlobal.
+  /// No description provided for @chatOptionsButton.
   ///
   /// In en, this message translates to:
-  /// **'Global'**
-  String get custScopeGlobal;
+  /// **'Options'**
+  String get chatOptionsButton;
 
-  /// No description provided for @custScopePersonal.
+  /// No description provided for @chatSearchOff.
   ///
   /// In en, this message translates to:
-  /// **'Personal'**
-  String get custScopePersonal;
+  /// **'No web'**
+  String get chatSearchOff;
 
-  /// No description provided for @custGlobalToggle.
+  /// No description provided for @chatSearchStandard.
   ///
   /// In en, this message translates to:
-  /// **'Global (shared with all users — Admin)'**
-  String get custGlobalToggle;
+  /// **'Web'**
+  String get chatSearchStandard;
 
-  /// No description provided for @custImportMarkdown.
+  /// No description provided for @chatSearchFull.
   ///
   /// In en, this message translates to:
-  /// **'Import .md'**
-  String get custImportMarkdown;
+  /// **'Deep web'**
+  String get chatSearchFull;
 
-  /// No description provided for @custAddButton.
+  /// No description provided for @chatHistoryEco.
   ///
   /// In en, this message translates to:
-  /// **'Create'**
-  String get custAddButton;
+  /// **'Eco'**
+  String get chatHistoryEco;
 
-  /// No description provided for @custEditTooltip.
+  /// No description provided for @chatHistoryAuto.
   ///
   /// In en, this message translates to:
-  /// **'Edit'**
-  String get custEditTooltip;
+  /// **'Auto'**
+  String get chatHistoryAuto;
 
-  /// No description provided for @personaIntro.
+  /// No description provided for @chatHistoryFull.
   ///
   /// In en, this message translates to:
-  /// **'Core facets are always included in your profile. Thematic facets are recalled automatically by semantic vector search and enriched in the background.'**
-  String get personaIntro;
+  /// **'Full'**
+  String get chatHistoryFull;
 
-  /// No description provided for @personaAddButton.
+  /// No description provided for @chatHistoryNone.
   ///
   /// In en, this message translates to:
-  /// **'Add facet'**
-  String get personaAddButton;
+  /// **'None'**
+  String get chatHistoryNone;
 
-  /// No description provided for @personaEmpty.
+  /// No description provided for @chatToolsLabel.
   ///
   /// In en, this message translates to:
-  /// **'No Persona facets yet. Add your core preferences or chat naturally so Ratatosk learns over time.'**
-  String get personaEmpty;
+  /// **'Built-in tools'**
+  String get chatToolsLabel;
 
-  /// No description provided for @personaCoreBadge.
+  /// No description provided for @chatTemperatureLabel.
   ///
   /// In en, this message translates to:
-  /// **'Core (Always)'**
-  String get personaCoreBadge;
+  /// **'Temperature'**
+  String get chatTemperatureLabel;
 
-  /// No description provided for @personaSemanticBadge.
+  /// No description provided for @chatThinkingLive.
   ///
   /// In en, this message translates to:
-  /// **'Semantic Vector'**
-  String get personaSemanticBadge;
+  /// **'Thinking'**
+  String get chatThinkingLive;
 
-  /// No description provided for @personaTitleField.
+  /// No description provided for @chatThinkingDone.
   ///
   /// In en, this message translates to:
-  /// **'Facet title (e.g. Tech Stack, Culinary Tastes)'**
-  String get personaTitleField;
+  /// **'Thought process'**
+  String get chatThinkingDone;
 
-  /// No description provided for @personaItemsField.
+  /// No description provided for @chatGenerating.
   ///
   /// In en, this message translates to:
-  /// **'Bullet points (one fact or preference per line)'**
-  String get personaItemsField;
+  /// **'Ratatosk is thinking...'**
+  String get chatGenerating;
 
-  /// No description provided for @personaCoreToggle.
+  /// No description provided for @chatCopy.
   ///
   /// In en, this message translates to:
-  /// **'Core facet (always injected in every conversation)'**
-  String get personaCoreToggle;
+  /// **'Copy'**
+  String get chatCopy;
 
-  /// No description provided for @rulesIntro.
+  /// No description provided for @chatCopied.
   ///
   /// In en, this message translates to:
-  /// **'Combine permanent guardrails, semantic auto-rules, @manual mentions, and file/task scoped rules.'**
-  String get rulesIntro;
+  /// **'Copied'**
+  String get chatCopied;
 
-  /// No description provided for @rulesEmpty.
+  /// No description provided for @chatHookApprove.
   ///
   /// In en, this message translates to:
-  /// **'No rules configured yet. Create a rule or import a Markdown (.md / .mdc) file.'**
-  String get rulesEmpty;
+  /// **'Approve'**
+  String get chatHookApprove;
 
-  /// No description provided for @ruleModeAlways.
+  /// No description provided for @chatHookDeny.
   ///
   /// In en, this message translates to:
-  /// **'Always'**
-  String get ruleModeAlways;
+  /// **'Deny'**
+  String get chatHookDeny;
 
-  /// No description provided for @ruleModeAuto.
+  /// No description provided for @chatHookApproved.
   ///
   /// In en, this message translates to:
-  /// **'Auto (Vector)'**
-  String get ruleModeAuto;
+  /// **'Approved'**
+  String get chatHookApproved;
 
-  /// No description provided for @ruleModeManual.
+  /// No description provided for @chatHookDenied.
   ///
   /// In en, this message translates to:
-  /// **'Manual (@mention)'**
-  String get ruleModeManual;
+  /// **'Denied'**
+  String get chatHookDenied;
 
-  /// No description provided for @ruleModeScoped.
+  /// No description provided for @chatLoading.
   ///
   /// In en, this message translates to:
-  /// **'Scoped (Files / Tasks)'**
-  String get ruleModeScoped;
+  /// **'Loading conversation...'**
+  String get chatLoading;
 
-  /// No description provided for @ruleNameField.
+  /// No description provided for @chatFilterModelsHint.
   ///
   /// In en, this message translates to:
-  /// **'Rule slug (e.g. concise-code, safe-images)'**
-  String get ruleNameField;
+  /// **'Filter models...'**
+  String get chatFilterModelsHint;
 
-  /// No description provided for @ruleDescField.
+  /// No description provided for @chatRefreshModelsTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Short description (optional)'**
-  String get ruleDescField;
+  /// **'Refresh live models & pricing'**
+  String get chatRefreshModelsTooltip;
 
-  /// No description provided for @ruleTriggerField.
+  /// No description provided for @settingsModels.
   ///
   /// In en, this message translates to:
-  /// **'Trigger mode'**
-  String get ruleTriggerField;
+  /// **'Models & model.yaml'**
+  String get settingsModels;
 
-  /// No description provided for @ruleAppRulesField.
+  /// No description provided for @modelsPreferredSection.
   ///
   /// In en, this message translates to:
-  /// **'When should this auto-trigger? (semantic description)'**
-  String get ruleAppRulesField;
+  /// **'Preferred models (model.yaml)'**
+  String get modelsPreferredSection;
 
-  /// No description provided for @ruleFilePatternsField.
+  /// No description provided for @modelsManageYamlTooltip.
   ///
   /// In en, this message translates to:
-  /// **'File patterns / MIME globs (comma-separated, e.g. *.dart, image/*)'**
-  String get ruleFilePatternsField;
+  /// **'Configure model.yaml in Settings'**
+  String get modelsManageYamlTooltip;
 
-  /// No description provided for @ruleTargetTasksLabel.
+  /// No description provided for @modelsPreferredEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'Target AI capabilities (optional filter or scoped trigger)'**
-  String get ruleTargetTasksLabel;
+  /// **'No preferred models configured yet.'**
+  String get modelsPreferredEmptyHint;
 
-  /// No description provided for @ruleContentField.
+  /// No description provided for @modelsConfigureButton.
   ///
   /// In en, this message translates to:
-  /// **'Rule instructions (Markdown)'**
-  String get ruleContentField;
+  /// **'Configure'**
+  String get modelsConfigureButton;
 
-  /// No description provided for @commandsIntro.
+  /// No description provided for @modelsProvidersSection.
   ///
   /// In en, this message translates to:
-  /// **'Type /command at the start of a message. Use {placeholder} in the template to inject trailing text.'**
-  String commandsIntro(String placeholder);
+  /// **'By provider'**
+  String get modelsProvidersSection;
 
-  /// No description provided for @commandsEmpty.
+  /// No description provided for @modelsStatusDeprecated.
   ///
   /// In en, this message translates to:
-  /// **'No slash commands yet. Create a /command or import a .md file.'**
-  String get commandsEmpty;
+  /// **'Deprecated model — slated for retirement'**
+  String get modelsStatusDeprecated;
 
-  /// No description provided for @commandNameField.
+  /// No description provided for @modelsStatusRemoved.
   ///
   /// In en, this message translates to:
-  /// **'Command name without / (e.g. translate, review-pr)'**
-  String get commandNameField;
+  /// **'Removed or unavailable (kept in model.yaml)'**
+  String get modelsStatusRemoved;
 
-  /// No description provided for @commandDescField.
+  /// No description provided for @modelsPinFavoriteTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Short description (shown in / autocomplete)'**
-  String get commandDescField;
+  /// **'Pin / unpin in model.yaml'**
+  String get modelsPinFavoriteTooltip;
 
-  /// No description provided for @commandContentField.
+  /// No description provided for @modelsSettingsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Prompt template (supports {placeholder} placeholder)'**
-  String commandContentField(String placeholder);
+  /// **'Preferred Models & model.yaml'**
+  String get modelsSettingsTitle;
 
-  /// No description provided for @composerCommandsHeader.
+  /// No description provided for @modelsSettingsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Slash Commands'**
-  String get composerCommandsHeader;
+  /// **'Choose your preferred models per task across all providers. Order is preserved and models are never auto-deleted.'**
+  String get modelsSettingsSubtitle;
 
-  /// No description provided for @composerRulesHeader.
+  /// No description provided for @modelsModeVisual.
   ///
   /// In en, this message translates to:
-  /// **'Rules (@mention)'**
-  String get composerRulesHeader;
+  /// **'Visual'**
+  String get modelsModeVisual;
 
-  /// No description provided for @composerManageCustomizations.
+  /// No description provided for @modelsModeYaml.
   ///
   /// In en, this message translates to:
-  /// **'Manage'**
-  String get composerManageCustomizations;
+  /// **'Raw YAML'**
+  String get modelsModeYaml;
 
-  /// No description provided for @composerCustomizationsPill.
+  /// No description provided for @modelsSyncToDbLabel.
   ///
   /// In en, this message translates to:
-  /// **'Rules & /'**
-  String get composerCustomizationsPill;
+  /// **'Sync model.yaml to database'**
+  String get modelsSyncToDbLabel;
 
-  /// No description provided for @composerCustomizationsTooltip.
+  /// No description provided for @modelsSyncStateCloud.
   ///
   /// In en, this message translates to:
-  /// **'Manage Persona, @rules, and /commands'**
-  String get composerCustomizationsTooltip;
+  /// **'Synced (DB)'**
+  String get modelsSyncStateCloud;
 
-  /// No description provided for @adminTabAiProviders.
+  /// No description provided for @modelsSyncStateLocal.
   ///
   /// In en, this message translates to:
-  /// **'AI Servers ({count})'**
-  String adminTabAiProviders(int count);
+  /// **'Local only'**
+  String get modelsSyncStateLocal;
 
-  /// No description provided for @adminProvidersHeader.
+  /// No description provided for @modelsSaveYaml.
   ///
   /// In en, this message translates to:
-  /// **'OpenAI-Compatible AI Servers'**
-  String get adminProvidersHeader;
+  /// **'Save model.yaml'**
+  String get modelsSaveYaml;
 
-  /// No description provided for @adminProvidersSubtitle.
+  /// No description provided for @modelsTaskText.
   ///
   /// In en, this message translates to:
-  /// **'Connect self-hosted servers (vLLM, Ollama, llama.cpp) or compatible APIs.'**
-  String get adminProvidersSubtitle;
+  /// **'Text & Chat'**
+  String get modelsTaskText;
 
-  /// No description provided for @adminProvidersAddButton.
+  /// No description provided for @modelsTaskImage.
   ///
   /// In en, this message translates to:
-  /// **'Add server'**
-  String get adminProvidersAddButton;
+  /// **'Images'**
+  String get modelsTaskImage;
 
-  /// No description provided for @adminProvidersTestButton.
+  /// No description provided for @modelsTaskEmbeddings.
   ///
   /// In en, this message translates to:
-  /// **'Test'**
-  String get adminProvidersTestButton;
+  /// **'Embeddings (RAG)'**
+  String get modelsTaskEmbeddings;
 
-  /// No description provided for @adminProvidersEmpty.
+  /// No description provided for @modelsTaskTts.
   ///
   /// In en, this message translates to:
-  /// **'No OpenAI-compatible server configured yet. Add a local vLLM, Ollama, or llama.cpp endpoint to expose its models in Ratatosk.'**
-  String get adminProvidersEmpty;
+  /// **'Speech (TTS)'**
+  String get modelsTaskTts;
 
-  /// No description provided for @adminProviderIdField.
+  /// No description provided for @modelsTaskStt.
   ///
   /// In en, this message translates to:
-  /// **'Provider ID (slug)'**
-  String get adminProviderIdField;
+  /// **'Transcription (STT)'**
+  String get modelsTaskStt;
 
-  /// No description provided for @adminProviderNameField.
+  /// No description provided for @modelsTaskVideo.
   ///
   /// In en, this message translates to:
-  /// **'Display name'**
-  String get adminProviderNameField;
+  /// **'Video'**
+  String get modelsTaskVideo;
 
-  /// No description provided for @adminProviderUrlField.
+  /// No description provided for @modelsTaskMusic.
   ///
   /// In en, this message translates to:
-  /// **'Base URL (e.g. http://localhost:8001/v1)'**
-  String get adminProviderUrlField;
+  /// **'Music'**
+  String get modelsTaskMusic;
 
-  /// No description provided for @adminProviderApiKeyField.
+  /// No description provided for @modelsTaskLive.
   ///
   /// In en, this message translates to:
-  /// **'API Key (optional)'**
-  String get adminProviderApiKeyField;
+  /// **'Live'**
+  String get modelsTaskLive;
 
-  /// No description provided for @adminProviderClearKeyLabel.
+  /// No description provided for @modelsOrderHint.
   ///
   /// In en, this message translates to:
-  /// **'Clear stored API key'**
-  String get adminProviderClearKeyLabel;
+  /// **'order matters (#1 = default)'**
+  String get modelsOrderHint;
 
-  /// No description provided for @adminProviderEngineField.
+  /// No description provided for @modelsAddButton.
   ///
   /// In en, this message translates to:
-  /// **'Engine type'**
-  String get adminProviderEngineField;
+  /// **'Add'**
+  String get modelsAddButton;
 
-  /// No description provided for @adminProviderContextField.
+  /// No description provided for @modelsTaskEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Default context window'**
-  String get adminProviderContextField;
+  /// **'No preferred models for this task yet.\nClick Add or star any model from the chat picker.'**
+  String get modelsTaskEmpty;
 
-  /// No description provided for @adminProviderToolsToggle.
+  /// No description provided for @modelsDefaultBadge.
   ///
   /// In en, this message translates to:
-  /// **'Enable tool calling (builtin & MCP tools)'**
-  String get adminProviderToolsToggle;
+  /// **'Default'**
+  String get modelsDefaultBadge;
 
-  /// No description provided for @adminProviderVisionToggle.
+  /// No description provided for @modelsManualIdHint.
   ///
   /// In en, this message translates to:
-  /// **'Enable image attachments (vision)'**
-  String get adminProviderVisionToggle;
-
-  /// No description provided for @dockerDeployButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Deploy via Docker'**
-  String get dockerDeployButton;
-
-  /// No description provided for @dockerDeployTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deploy Local / Remote AI Server (Docker)'**
-  String get dockerDeployTitle;
-
-  /// No description provided for @dockerPresetsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick presets (optimized for 8 GB VRAM)'**
-  String get dockerPresetsLabel;
-
-  /// No description provided for @dockerModelField.
-  ///
-  /// In en, this message translates to:
-  /// **'Model ID (HuggingFace or Ollama tag)'**
-  String get dockerModelField;
-
-  /// No description provided for @dockerPortField.
-  ///
-  /// In en, this message translates to:
-  /// **'Host port'**
-  String get dockerPortField;
-
-  /// No description provided for @dockerUseGpuToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Use NVIDIA GPU (--gpus all)'**
-  String get dockerUseGpuToggle;
-
-  /// No description provided for @dockerGpuReadySub.
-  ///
-  /// In en, this message translates to:
-  /// **'CUDA GPU passthrough is ready in Docker'**
-  String get dockerGpuReadySub;
-
-  /// No description provided for @dockerGpuNotReadySub.
-  ///
-  /// In en, this message translates to:
-  /// **'GPU passthrough not configured — disable for CPU mode (Ollama / llama.cpp)'**
-  String get dockerGpuNotReadySub;
-
-  /// No description provided for @dockerAdvancedOptions.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced options (quantization, token, remote DOCKER_HOST)'**
-  String get dockerAdvancedOptions;
-
-  /// No description provided for @dockerLaunchButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Deploy & Connect'**
-  String get dockerLaunchButton;
-
-  /// No description provided for @dockerRunInBackground.
-  ///
-  /// In en, this message translates to:
-  /// **'Run in background'**
-  String get dockerRunInBackground;
-
-  /// No description provided for @dockerManagedContainersHeader.
-  ///
-  /// In en, this message translates to:
-  /// **'Managed Docker Containers ({count})'**
-  String dockerManagedContainersHeader(int count);
+  /// **'Or enter a model ID manually (e.g. openai/gpt-4o)...'**
+  String get modelsManualIdHint;
 }
 
 class _AppLocalizationsDelegate

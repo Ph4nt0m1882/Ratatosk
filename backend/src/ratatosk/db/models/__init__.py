@@ -8,6 +8,7 @@ from .mcp import MCPServer
 from .module import RatatoskModule
 from .persona import Persona
 from .policy import AccessPolicy
+from .preference import UserPreference
 from .prompts import SystemPrompt
 from .skill import Skill, SkillFile
 from .usage_log import UsageLog
@@ -33,5 +34,6 @@ __all__ = [
     "SystemPrompt",
     "UsageLog",
     "User",
+    "UserPreference",
     "UserSession",
 ]

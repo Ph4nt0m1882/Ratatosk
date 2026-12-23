@@ -6,11 +6,15 @@ from pydantic import BaseModel
 class ModelInfo(BaseModel):
     id: str
     provider: str
+    provider_display_name: str | None = None
+    provider_logo_slug: str | None = None
     display_name: str
     icon: str | None = None
     category: str = "general"
     tasks: list[str] = ["text-generation"]
     tier: str = "standard"
+    lifecycle_status: Literal["active", "deprecated"] = "active"
+    deprecation_note: str | None = None
     context_window: int | None = None
     input_price_per_1m: float | None = None
     output_price_per_1m: float | None = None

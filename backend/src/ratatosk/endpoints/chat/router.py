@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sse_starlette.sse import EventSourceResponse
 
 from ratatosk.core.policies import (
@@ -12,6 +12,7 @@ from ratatosk.core.policies import (
 from ratatosk.core.security import get_current_user
 from ratatosk.db.models import Conversation, User
 from ratatosk.providers import provider
+from ratatosk.providers.model_catalog import model_catalog
 from ratatosk.providers.provider import NoSearchMode
 from ratatosk.providers.schemas import ModelInfo
 
@@ -36,8 +37,11 @@ def _is_model_permitted(policy: EffectiveAccessPolicy, m: ModelInfo) -> bool:
 async def get_models(
     user: Annotated[User, Depends(get_current_user)],
     refresh: bool = False,
+    task: str | None = None,
 ):
     models = await provider.list_models(force_update=refresh)
+    if task:
+        models = [m for m in models if task in (m.tasks or [])]
     policy = await resolve_user_policy(user)
     if policy.admin_bypass:
         return models
@@ -64,6 +68,33 @@ async def get_models_by_id(
             return {"error": f"Provider '{provider_id}' not found."}
         return models[provider_id]
     return models
+
+
+@router.get("/providers/{provider_id}/logo")
+async def get_provider_logo(
+    provider_id: str,
+    color: bool = True,
+    refresh: bool = False,
+):
+    """Return the auto-updated SVG logo for a provider or model family (color or monochrome)."""
+    sub_p = provider.get_subprovider(provider_id)
+    sub_cfg = getattr(sub_p, "config", None)
+    svg_bytes = await model_catalog.fetch_provider_logo_svg(
+        provider_id,
+        base_url=getattr(sub_cfg, "base_url", None),
+        engine_type=getattr(sub_cfg, "engine_type", None),
+        color=color,
+        force_update=refresh,
+    )
+    if not svg_bytes:
+        raise HTTPException(
+            status_code=404, detail=f"Logo unavailable for provider '{provider_id}'."
+        )
+    return Response(
+        content=svg_bytes,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.post("/stream")

@@ -13,42 +13,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get appTitle => 'Ratatosk';
 
   @override
-  String get loginTagline => 'Orchestrateur IA unifié sur Yggdrasil';
-
-  @override
-  String get loginServerLabel => 'Serveur Ratatosk';
-
-  @override
-  String get loginUsernameLabel => 'Nom d\'utilisateur';
-
-  @override
-  String get loginPasswordLabel => 'Mot de passe';
-
-  @override
-  String get loginSubmitButton => 'Se connecter';
-
-  @override
-  String get loginOfflinePreview => 'Explorer l\'interface hors-ligne';
-
-  @override
-  String themeButtonLabel(String themeName) {
-    return 'Thème : $themeName';
-  }
-
-  @override
-  String get languageLabel => 'Langue';
-
-  @override
-  String get languageEnglish => 'English';
-
-  @override
-  String get languageFrench => 'Français';
+  String get appTagline =>
+      'Orchestrateur IA universel, open source et auto-hébergé';
 
   @override
   String get sidebarSubtitle => 'Carnet d\'échanges';
 
   @override
   String get sidebarCollapseTooltip => 'Replier le carnet';
+
+  @override
+  String get sidebarExpandTooltip => 'Afficher le carnet';
 
   @override
   String get sidebarNewChat => 'Nouvelle discussion';
@@ -58,7 +33,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get sidebarEmptyChats =>
-      'Aucune histoire pour le moment.\nLance ta première question !';
+      'Aucune discussion pour le moment.\nPose une question ou choisis un univers !';
 
   @override
   String get sidebarRoleAdmin => 'Gardien (Admin)';
@@ -67,717 +42,448 @@ class AppLocalizationsFr extends AppLocalizations {
   String get sidebarRoleMember => 'Explorateur';
 
   @override
-  String get sidebarOpenSettings => 'Ouvrir les réglages';
+  String get sidebarOpenSettings => 'Réglages';
 
   @override
-  String get sidebarLogout => 'Se déconnecter';
+  String get welcomeMorning => 'Bonjour !';
 
   @override
-  String get topBarOpenChats => 'Discussions';
+  String get welcomeAfternoon => 'Bon après-midi !';
 
   @override
-  String get topBarOpenChatsTooltip => 'Ouvrir le carnet de discussions';
-
-  @override
-  String topBarThemeTooltip(String themeName) {
-    return 'Changer les couleurs ($themeName)';
-  }
-
-  @override
-  String get topBarSettingsTooltip => 'Réglages';
-
-  @override
-  String welcomeMorning(String name) {
-    return 'Bonjour, $name !';
-  }
-
-  @override
-  String welcomeAfternoon(String name) {
-    return 'Bon après-midi, $name !';
-  }
-
-  @override
-  String welcomeEvening(String name) {
-    return 'Bonsoir, $name !';
-  }
+  String get welcomeEvening => 'Bonsoir !';
 
   @override
   String get welcomeSubtitle =>
-      'Que souhaite-t-on découvrir, inventer ou créer aujourd\'hui ?';
+      'Que souhaite-t-on découvrir, apprendre, créer ou explorer aujourd\'hui ?';
 
   @override
-  String hubComingSoon(String modeName, String details) {
-    return '$modeName — Bientôt disponible ($details)';
-  }
+  String get composerPlaceholder =>
+      'Écrire un message, une /commande ou une @rule...';
 
   @override
   String get hubDrawTitle => 'Imaginer un dessin';
 
   @override
   String get hubDrawSubtitle =>
-      'Atelier dédié de création, retouche et manipulation d\'images';
-
-  @override
-  String get hubDrawDetails => 'Éditeur et studio d\'images';
+      'Atelier dédié de création, retouche et manipulation d\'images & médias';
 
   @override
   String get hubExploreTitle => 'Explorer le monde';
 
   @override
   String get hubExploreSubtitle =>
-      'Carte d\'actualités interactive, recherches et suivi de tes passions';
-
-  @override
-  String get hubExploreDetails => 'Mappemonde d\'actus, recherche & passions';
+      'Carte d\'actualités interactive, recherches profondes et suivi de passions';
 
   @override
   String get hubLearnTitle => 'Apprendre & Rédiger';
 
   @override
   String get hubLearnSubtitle =>
-      'Studio façon NotebookLM : cours, mails, récits et recettes';
-
-  @override
-  String get hubLearnDetails => 'Carnets de sources, apprentissage & rédaction';
+      'Studio façon NotebookLM relié à tes documents RAG : cours, synthèses et récits';
 
   @override
   String get hubPlayTitle => 'Jouer';
 
   @override
   String get hubPlaySubtitle =>
-      'Tamagotchi IA, donjons aléatoires et énigmes façon Layton';
+      'Tamagotchi IA, donjons aléatoires, énigmes façon Layton et mods communautaires';
 
   @override
-  String get hubPlayDetails => 'Tamagotchi IA, Donjon Mystère & Énigmes';
+  String get backToHome => 'Retour à l\'accueil';
 
   @override
-  String get welcomeResumeSection => 'Reprendre là où on s\'était arrêté';
+  String get settingsTitle => 'Réglages & Atelier';
 
   @override
-  String get composerHint =>
-      'Écris ton message, @ pour une règle, / pour une commande...';
+  String get settingsAccountCards => 'Compte, Cartes API & Coûts';
 
   @override
-  String get composerAttach => 'Joindre';
+  String get settingsCustomizations =>
+      'Atelier IA (Persona, Rules, Skills, Hooks)';
 
   @override
-  String get composerAttachTooltip => 'Ajouter une image ou un fichier';
+  String get settingsModules => 'Modules & Connecteurs';
 
   @override
-  String get composerSend => 'Envoyer';
+  String get settingsAppearance => 'Apparence & Accessibilité';
 
   @override
-  String get composerSending => 'En cours...';
+  String get settingsAdmin => 'Serveur, Gouvernance & Docker';
 
   @override
-  String get composerChangeModelTooltip => 'Changer de modèle pour ce message';
+  String get settingsAbout => 'À propos & Crédits Open Source';
 
   @override
-  String get composerWebTooltip => 'Choisir le mode de recherche sur Internet';
+  String get navChat => 'Accueil & Chat';
 
   @override
-  String get webOffTitle => 'Sans Internet';
+  String get navAppearance => 'Apparence';
 
   @override
-  String get webOffDesc => 'Répond uniquement avec ses connaissances';
+  String get navAbout => 'À propos & Crédits';
 
   @override
-  String get webStandardTitle => 'Internet';
+  String get cmdPaletteHint => 'Taper une commande ou rechercher... (Ctrl+K)';
 
   @override
-  String get webStandardDesc => 'Cherche sur le web si nécessaire';
+  String get cmdPaletteEmpty => 'Aucune commande correspondante.';
 
   @override
-  String get webDeepTitle => 'Enquête Web';
+  String get cmdToggleLanguage => 'Changer de langue (FR / EN)';
 
   @override
-  String get webDeepDesc => 'Explore plusieurs sources en profondeur';
+  String get cmdOpenSettings => 'Ouvrir les réglages';
 
   @override
-  String get composerMemoryTooltip => 'Choisir la mémoire de conversation';
+  String get cmdOpenAppearance => 'Ouvrir le studio de thèmes';
 
   @override
-  String get memEcoTitle => 'Mémoire Éco';
+  String get cmdOpenAbout => 'Ouvrir À propos & Crédits';
 
   @override
-  String get memEcoDesc => 'Garde l\'essentiel de la discussion (recommandé)';
+  String get cmdSplitPane => 'Ouvrir côte à côte :';
 
   @override
-  String get memAutoTitle => 'Mémoire Auto';
+  String get catNavigation => 'Univers';
 
   @override
-  String get memAutoDesc =>
-      'Adapte automatiquement le souvenir selon la question';
+  String get catAppearance => 'Apparence';
 
   @override
-  String get memFullTitle => 'Tout retenir';
+  String get catWorkspace => 'Espace de travail';
 
   @override
-  String get memFullDesc => 'Relit l\'intégralité de la conversation';
+  String get catSystem => 'Système';
 
   @override
-  String get memFixedTitle => 'Mémoire Courte';
+  String get workspaceDetachTooltip => 'Détacher dans une nouvelle fenêtre';
 
   @override
-  String get memFixedDesc => 'Ne garde que les derniers messages échangés';
+  String get workspaceCloseTooltip => 'Fermer le panneau';
 
   @override
-  String get memNoneTitle => 'Sans Souvenir';
+  String get workspaceReattach => 'Rattacher';
 
   @override
-  String get memNoneDesc => 'Chaque question repart d\'une feuille blanche';
+  String get themeStudioTitle => 'Apparence & Thèmes';
 
   @override
-  String get msgInternalThinking => 'Réflexion interne';
+  String get themeStudioSubtitle =>
+      '6 thèmes intégrés, 4 palettes daltonisme et tes thèmes personnalisés.';
 
   @override
-  String get msgCopyCode => 'Copier';
+  String get themeSectionSystem => 'Thèmes Système & Univers (6)';
 
   @override
-  String get msgCopiedCode => 'Copié';
+  String get themeSectionAccessibility => 'Accessibilité Daltonisme (4)';
 
   @override
-  String get msgDownloadTooltip => 'Télécharger';
+  String get themeSectionCustom => 'Thèmes personnalisés';
 
   @override
-  String get modelSelectorTitle => 'Sélectionner un modèle';
+  String get themeCreateCustom => 'Créer un thème personnalisé';
 
   @override
-  String get modelSelectorRefreshTooltip =>
-      'Actualiser depuis le registre GitHub';
+  String get themeNameLabel => 'Nom du thème';
 
   @override
-  String get modelSelectorSearchHint =>
-      'Rechercher un modèle (Argon, Carbon, Hydrogen, Gemma...)';
+  String get themeNameHint => 'ex. Crépuscule Nordique';
 
   @override
-  String modelSelectorEmptySearch(String query) {
-    return 'Aucun modèle ne correspond à \"$query\".';
-  }
+  String get themeDarkMode => 'Palette sombre';
 
   @override
-  String modelSelectorFavorites(int count) {
-    return 'Favoris ($count)';
-  }
+  String get themeAccentLabel => 'Couleur d\'accent';
 
   @override
-  String modelSelectorCount(int count) {
-    return '$count modèles';
-  }
+  String get themeBackgroundLabel => 'Arrière-plan';
 
   @override
-  String get modelSelectorRecommendedSection => 'Modèles recommandés';
+  String get themeSave => 'Enregistrer le thème';
 
   @override
-  String modelSelectorAllModels(int count) {
-    return 'Tous les modèles ($count)';
-  }
+  String get themeSaved => 'Enregistré';
 
   @override
-  String get modelSelectorRecommendedBadge => 'Recommandé';
+  String get themeDelete => 'Supprimer';
 
   @override
-  String get modelSelectorFreeLocal => 'Gratuit / Local';
+  String get themeConfirmDelete => 'Confirmer ?';
 
   @override
-  String get modelSelectorAddFav => 'Ajouter aux favoris';
+  String get themeCancel => 'Annuler';
 
   @override
-  String get modelSelectorRemoveFav => 'Retirer des favoris';
+  String get aboutSpecsHeading => 'Spécifications techniques';
 
   @override
-  String get settingsTitle => 'Réglages';
+  String get aboutCreditsHeading => 'Crédits Open Source & remerciements';
 
   @override
-  String get settingsClose => 'Fermer';
+  String get aboutSecretsLabel => 'Petits secrets trouvés';
 
   @override
-  String get settingsNavGeneralTitle => 'Mon Espace';
+  String get tutoHowItWorks => 'Comment fonctionne cet univers ?';
 
   @override
-  String get settingsNavGeneralSub => 'Profil, langue & outils';
+  String get tutoSpaceSummary =>
+      'Chaque case de l\'accueil est un véritable espace interactif intégré à Ratatosk (pas un simple exemple de prompt). Tu peux même l\'ouvrir à côté de ta discussion.';
 
   @override
-  String get settingsNavThemesTitle => 'Couleurs & Thèmes';
+  String get tutoWorkspaceStep1 =>
+      'Clique sur une des 4 cases pour entrer dans son atelier dédié.';
 
   @override
-  String get settingsNavThemesSub => 'Changer l\'ambiance';
+  String get tutoWorkspaceStep2 =>
+      'Utilise l\'icône scinder sur une case pour la garder ouverte à côté du chat.';
 
   @override
-  String get settingsNavA11yTitle => 'Confort Visuel';
+  String get tutoWorkspaceStep3 =>
+      'Ouvre les Réglages (en bas à gauche) pour les thèmes, cartes API, skills ou le serveur.';
 
   @override
-  String get settingsNavA11ySub => 'Daltonisme & lisibilité';
+  String get placeholderLotReady =>
+      'Socle de cet univers prêt — il sera branché à ses routes backend lors de son lot dédié.';
 
   @override
-  String get settingsNavAdminTitle => 'Administration';
+  String get actionOpenSplit => 'Ouvrir à côté';
 
   @override
-  String get settingsNavAdminSub => 'Serveur & System Prompts';
+  String get eggSquirrelTitle => 'Messager d\'Yggdrasil';
 
   @override
-  String get themesSectionTitle => 'Paramètres d\'Apparence';
+  String get eggSquirrelMessage =>
+      'Ratatosk s\'élance à travers Yggdrasil — 0 frame perdue !';
 
   @override
-  String get themesSectionSubtitle =>
-      'Choisissez le thème de l\'application. Les thèmes \"HC\" sont à haut contraste.';
+  String get eggVersionTitle => 'Artisanat Open Source';
 
   @override
-  String get themesSystemHeader => 'Thèmes Systèmes';
+  String get eggVersionMessage =>
+      'Conçu sans surcharge Material générique et dans le respect total de ta RAM.';
 
   @override
-  String get themesCustomHeader => 'Thèmes Personnalisés';
+  String get eggLoreTitle => 'Entre l\'Aigle et le Dragon';
 
   @override
-  String get themesCreateButton => 'Créer un thème';
+  String get eggLoreMessage =>
+      'Commande secrète débloquée : Yggdrasil veille sur Nidhogg.';
 
   @override
-  String get a11ySectionTitle => 'Accessibilité & Daltonisme';
+  String get authPanelTitle => 'Connexion au serveur Ratatosk';
 
   @override
-  String get a11ySectionSubtitle =>
-      'Palettes haute lisibilité calibrées pour la protanopie, la deutéranopie, la tritanopie et l\'achromatopsie.';
+  String get authServerOnline => 'Serveur en ligne';
 
   @override
-  String get a11yModesHeader => 'Thèmes d\'Accessibilité (4 modes)';
+  String get authServerOffline => 'Serveur hors ligne';
 
   @override
-  String get generalSectionTitle => 'Paramètres Généraux';
+  String get authServerUrlLabel => 'Adresse du serveur';
 
   @override
-  String get generalSectionSubtitle =>
-      'Gérez votre langue, votre profil utilisateur et vos serveurs MCP personnels.';
+  String get authTestConnection => 'Tester';
 
   @override
-  String get generalAccountHeader => 'Mon Compte';
+  String get authUsernameLabel => 'Identifiant';
 
   @override
-  String get generalConnectedUser => 'Utilisateur connecté';
+  String get authPasswordLabel => 'Mot de passe';
 
   @override
-  String get generalRoleLabel => 'Rôle';
+  String get authRememberMe => 'Rester connecté';
 
   @override
-  String get generalRoleAdmin => 'Administrateur';
+  String get authSignInButton => 'Se connecter';
 
   @override
-  String get generalRoleStandard => 'Utilisateur standard';
+  String get authSignOutButton => 'Se déconnecter';
 
   @override
-  String get generalBackendServer => 'Serveur Backend';
+  String get authDisconnectedTitle => 'Non connecté';
 
   @override
-  String get generalActiveTheme => 'Thème actif';
+  String get authTapToSignIn => 'Cliquer pour se connecter';
 
   @override
-  String get generalUsernameField => 'Nom d\'utilisateur';
+  String get chatNoModels => 'Aucun modèle disponible';
 
   @override
-  String get generalEmailField => 'Email (optionnel)';
+  String get chatAttachTooltip => 'Joindre un fichier';
 
   @override
-  String get generalPasswordField =>
-      'Nouveau mot de passe (laisser vide pour conserver)';
+  String get chatConnectPromptHint =>
+      'Connecte-toi à ton serveur pour démarrer la discussion...';
 
   @override
-  String get generalUpdateButton => 'Mettre à jour';
+  String get chatStopTooltip => 'Arrêter la réponse';
 
   @override
-  String get generalProfileUpdated => 'Profil mis à jour avec succès.';
+  String get chatSendTooltip => 'Envoyer le message';
 
   @override
-  String generalMcpHeader(int count) {
-    return 'Serveurs MCP ($count)';
-  }
+  String get chatSelectModel => 'Choisir un modèle';
 
   @override
-  String get generalMcpImportJson => 'Importer JSON';
+  String get chatOptionsButton => 'Options';
 
   @override
-  String get generalMcpAdd => 'Ajouter';
+  String get chatSearchOff => 'Sans web';
 
   @override
-  String get generalMcpEmpty =>
-      'Aucun serveur MCP configuré. Ajoutez un serveur ou importez une configuration JSON pour étendre les outils disponibles.';
+  String get chatSearchStandard => 'Web';
 
   @override
-  String get adminRestricted => 'Accès réservé aux administrateurs.';
+  String get chatSearchFull => 'Web complet';
 
   @override
-  String get adminSectionTitle => 'Administration';
+  String get chatHistoryEco => 'Éco';
 
   @override
-  String get adminSectionSubtitle =>
-      'Modification des System Prompts (réservé admin), paramètres serveur, utilisateurs et MCP globaux.';
+  String get chatHistoryAuto => 'Auto';
 
   @override
-  String adminTabPrompts(int count) {
-    return 'System Prompts ($count)';
-  }
+  String get chatHistoryFull => 'Complet';
 
   @override
-  String get adminTabServer => 'Paramètres Serveur';
+  String get chatHistoryNone => 'Aucun';
 
   @override
-  String adminTabUsers(int count) {
-    return 'Utilisateurs ($count)';
-  }
+  String get chatToolsLabel => 'Outils intégrés';
 
   @override
-  String adminTabGlobalMcp(int count) {
-    return 'MCP Globaux ($count)';
-  }
+  String get chatTemperatureLabel => 'Température';
 
   @override
-  String get commonCancel => 'Annuler';
+  String get chatThinkingLive => 'Réflexion en cours';
 
   @override
-  String get commonSave => 'Enregistrer';
+  String get chatThinkingDone => 'Réflexion';
 
   @override
-  String get commonDelete => 'Supprimer';
+  String get chatGenerating => 'Ratatosk réfléchit...';
 
   @override
-  String get commonRefresh => 'Rafraîchir';
+  String get chatCopy => 'Copier';
 
   @override
-  String get signalsLabel => 'Repères';
+  String get chatCopied => 'Copié';
 
   @override
-  String get signalsSubtitle =>
-      'Choisis les repères transmis automatiquement avec ton message.';
+  String get chatHookApprove => 'Autoriser';
 
   @override
-  String get signalsExpandTooltip => 'Déployer les repères';
+  String get chatHookDeny => 'Refuser';
 
   @override
-  String get signalsCollapseTooltip => 'Replier les repères';
+  String get chatHookApproved => 'Autorisé';
 
   @override
-  String get signalsDateTimeTitle => 'Date & heure';
+  String get chatHookDenied => 'Refusé';
 
   @override
-  String get signalsDateTimeDesc => 'Heure locale & fuseau';
+  String get chatLoading => 'Chargement de la discussion...';
 
   @override
-  String get signalsLocaleTitle => 'Langue de l\'app';
+  String get chatFilterModelsHint => 'Filtrer les modèles...';
 
   @override
-  String get signalsLocaleDesc => 'Langue de l\'interface';
+  String get chatRefreshModelsTooltip => 'Actualiser les modèles et tarifs';
 
   @override
-  String get signalsDeviceTitle => 'Appareil';
+  String get settingsModels => 'Modèles & model.yaml';
 
   @override
-  String get signalsLocationTitle => 'Position';
+  String get modelsPreferredSection => 'Modèles préférés (model.yaml)';
 
   @override
-  String get signalsLocationDesc => 'Ville ou coordonnées';
+  String get modelsManageYamlTooltip =>
+      'Configurer model.yaml dans les réglages';
 
   @override
-  String get signalsWeatherTitle => 'Météo locale';
+  String get modelsPreferredEmptyHint => 'Aucun modèle favori configuré.';
 
   @override
-  String get signalsWeatherDesc => 'Ciel & température';
+  String get modelsConfigureButton => 'Configurer';
 
   @override
-  String get signalsClipboardTitle => 'Presse-papiers';
+  String get modelsProvidersSection => 'Par provider';
 
   @override
-  String get signalsClipboardDesc => 'Joindre le texte copié';
+  String get modelsStatusDeprecated => 'Modèle déprécié — bientôt retiré';
 
   @override
-  String get signalsCityHint => 'Rechercher une rue, adresse ou ville...';
+  String get modelsStatusRemoved =>
+      'Modèle retiré ou indisponible (conservé dans model.yaml)';
 
   @override
-  String get signalsDetectButton => 'Me localiser';
+  String get modelsPinFavoriteTooltip => 'Épingler / retirer de model.yaml';
 
   @override
-  String get signalsCoarseLocationHint =>
-      'Position réseau approximative — clique sur la carte ou cherche ta rue pour une précision exacte';
+  String get modelsSettingsTitle => 'Modèles préférés & model.yaml';
 
   @override
-  String get signalsStagingEmpty =>
-      'Clique ici pour joindre une image ou un fichier à ton message';
+  String get modelsSettingsSubtitle =>
+      'Choisis tes modèles préférés par tâche, tous providers confondus. L\'ordre est conservé et aucun modèle n\'est supprimé automatiquement.';
 
   @override
-  String get signalsMapClickHint =>
-      'Clique n\'importe où sur la carte pour poser ton point exact';
+  String get modelsModeVisual => 'Visuel';
 
   @override
-  String get signalsWeatherNeedLocation =>
-      'Choisis d\'abord une position sur la carte pour voir la météo locale.';
+  String get modelsModeYaml => 'YAML brut';
 
   @override
-  String get signalsOpenMapButton => 'Choisir sur la carte';
+  String get modelsSyncToDbLabel =>
+      'Synchroniser model.yaml sur la base de données';
 
   @override
-  String get signalsClipboardEmpty =>
-      'Ton presse-papiers est vide pour le moment.';
+  String get modelsSyncStateCloud => 'Synchronisé (BDD)';
 
   @override
-  String get signalsClipboardRefresh => 'Lire le presse-papiers';
+  String get modelsSyncStateLocal => 'Local uniquement';
 
   @override
-  String get signalsSharedBadge => 'Transmis avec le message';
+  String get modelsSaveYaml => 'Enregistrer model.yaml';
 
   @override
-  String get signalsNotSharedBadge => 'Non transmis';
+  String get modelsTaskText => 'Texte & Chat';
 
   @override
-  String get signalsAttachmentsLabel => 'Pièces jointes';
+  String get modelsTaskImage => 'Images';
 
   @override
-  String get settingsNavCustomizationsTitle => 'Contexte IA';
+  String get modelsTaskEmbeddings => 'Embeddings (RAG)';
 
   @override
-  String get settingsNavCustomizationsSub => 'Persona, règles & /commandes';
+  String get modelsTaskTts => 'Voix (TTS)';
 
   @override
-  String get custSectionTitle => 'Contexte Dynamique IA';
+  String get modelsTaskStt => 'Transcription (STT)';
 
   @override
-  String get custSectionSubtitle =>
-      'Configure ta mémoire Persona, tes Règles (@) et tes Commandes rapides (/).';
+  String get modelsTaskVideo => 'Vidéo';
 
   @override
-  String custTabPersona(int count) {
-    return 'Persona ($count)';
-  }
+  String get modelsTaskMusic => 'Musique';
 
   @override
-  String custTabRules(int count) {
-    return 'Règles ($count)';
-  }
+  String get modelsTaskLive => 'Temps réel';
 
   @override
-  String custTabCommands(int count) {
-    return 'Commandes ($count)';
-  }
+  String get modelsOrderHint => 'l\'ordre compte (#1 = par défaut)';
 
   @override
-  String get custOfflineNotice =>
-      'Connecte-toi à un serveur Ratatosk pour gérer Persona, Règles et Commandes.';
+  String get modelsAddButton => 'Ajouter';
 
   @override
-  String get custScopeGlobal => 'Global';
+  String get modelsTaskEmpty =>
+      'Aucun modèle favori pour cette tâche.\nClique sur Ajouter ou épingle un modèle depuis le chat.';
 
   @override
-  String get custScopePersonal => 'Personnel';
+  String get modelsDefaultBadge => 'Par défaut';
 
   @override
-  String get custGlobalToggle =>
-      'Global (partagé à tous les utilisateurs — Admin)';
-
-  @override
-  String get custImportMarkdown => 'Importer .md';
-
-  @override
-  String get custAddButton => 'Créer';
-
-  @override
-  String get custEditTooltip => 'Modifier';
-
-  @override
-  String get personaIntro =>
-      'Les facettes Cœur sont toujours incluses. Les facettes Thématiques sont rappelées par similarité vectorielle et enrichies en arrière-plan.';
-
-  @override
-  String get personaAddButton => 'Ajouter une facette';
-
-  @override
-  String get personaEmpty =>
-      'Aucune facette Persona pour l\'instant. Ajoute tes préférences clés ou discute normalement pour que Ratatosk apprenne.';
-
-  @override
-  String get personaCoreBadge => 'Cœur (Toujours)';
-
-  @override
-  String get personaSemanticBadge => 'Vecteur Sémantique';
-
-  @override
-  String get personaTitleField =>
-      'Titre de la facette (ex: Stack Technique, Goûts culinaires)';
-
-  @override
-  String get personaItemsField =>
-      'Points clés (un fait ou une préférence par ligne)';
-
-  @override
-  String get personaCoreToggle =>
-      'Facette Cœur (toujours injectée dans chaque discussion)';
-
-  @override
-  String get rulesIntro =>
-      'Combine règles permanentes, déclenchement vectoriel auto, mentions @manuelles et règles ciblées par fichiers/tâches IA.';
-
-  @override
-  String get rulesEmpty =>
-      'Aucune règle configurée. Crée une règle ou importe un fichier Markdown (.md / .mdc).';
-
-  @override
-  String get ruleModeAlways => 'Toujours';
-
-  @override
-  String get ruleModeAuto => 'Auto (Vecteur)';
-
-  @override
-  String get ruleModeManual => 'Manuel (@mention)';
-
-  @override
-  String get ruleModeScoped => 'Ciblé (Fichiers / Tâches)';
-
-  @override
-  String get ruleNameField => 'Nom de la règle (ex: code-concis, images-sures)';
-
-  @override
-  String get ruleDescField => 'Description courte (optionnelle)';
-
-  @override
-  String get ruleTriggerField => 'Mode de déclenchement';
-
-  @override
-  String get ruleAppRulesField =>
-      'Quand déclencher automatiquement ? (description sémantique)';
-
-  @override
-  String get ruleFilePatternsField =>
-      'Motifs de fichiers / MIME (séparés par virgule, ex: *.dart, image/*)';
-
-  @override
-  String get ruleTargetTasksLabel =>
-      'Capacités IA ciblées (filtre optionnel ou déclencheur ciblé)';
-
-  @override
-  String get ruleContentField => 'Instructions de la règle (Markdown)';
-
-  @override
-  String commandsIntro(String placeholder) {
-    return 'Tape /commande au début d\'un message. Utilise $placeholder dans le modèle pour insérer la suite du texte.';
-  }
-
-  @override
-  String get commandsEmpty =>
-      'Aucune commande slash. Crée une /commande ou importe un fichier .md.';
-
-  @override
-  String get commandNameField =>
-      'Nom de la commande sans / (ex: traduire, review-pr)';
-
-  @override
-  String get commandDescField =>
-      'Description courte (affichée dans l\'autocomplétion /)';
-
-  @override
-  String commandContentField(String placeholder) {
-    return 'Modèle de prompt (supporte $placeholder)';
-  }
-
-  @override
-  String get composerCommandsHeader => 'Commandes Slash';
-
-  @override
-  String get composerRulesHeader => 'Règles (@mention)';
-
-  @override
-  String get composerManageCustomizations => 'Gérer';
-
-  @override
-  String get composerCustomizationsPill => 'Règles & /';
-
-  @override
-  String get composerCustomizationsTooltip =>
-      'Gérer Persona, @règles et /commandes';
-
-  @override
-  String adminTabAiProviders(int count) {
-    return 'Serveurs IA ($count)';
-  }
-
-  @override
-  String get adminProvidersHeader => 'Serveurs IA compatibles OpenAI';
-
-  @override
-  String get adminProvidersSubtitle =>
-      'Connecte un serveur self-hosted (vLLM, Ollama, llama.cpp) ou une API compatible.';
-
-  @override
-  String get adminProvidersAddButton => 'Ajouter un serveur';
-
-  @override
-  String get adminProvidersTestButton => 'Tester';
-
-  @override
-  String get adminProvidersEmpty =>
-      'Aucun serveur compatible OpenAI configuré. Ajoute une adresse vLLM, Ollama ou llama.cpp pour exposer ses modèles dans Ratatosk.';
-
-  @override
-  String get adminProviderIdField => 'Identifiant (slug)';
-
-  @override
-  String get adminProviderNameField => 'Nom affiché';
-
-  @override
-  String get adminProviderUrlField =>
-      'URL de base (ex: http://localhost:8001/v1)';
-
-  @override
-  String get adminProviderApiKeyField => 'Clé API (optionnelle)';
-
-  @override
-  String get adminProviderClearKeyLabel => 'Effacer la clé API enregistrée';
-
-  @override
-  String get adminProviderEngineField => 'Type de moteur';
-
-  @override
-  String get adminProviderContextField => 'Fenêtre de contexte par défaut';
-
-  @override
-  String get adminProviderToolsToggle =>
-      'Activer le tool calling (outils builtin & MCP)';
-
-  @override
-  String get adminProviderVisionToggle =>
-      'Activer les pièces jointes images (vision)';
-
-  @override
-  String get dockerDeployButton => 'Déployer via Docker';
-
-  @override
-  String get dockerDeployTitle => 'Déployer un serveur IA (Docker)';
-
-  @override
-  String get dockerPresetsLabel => 'Presets rapides (adaptés 8 Go VRAM)';
-
-  @override
-  String get dockerModelField => 'Modèle (ID HuggingFace ou tag Ollama)';
-
-  @override
-  String get dockerPortField => 'Port hôte';
-
-  @override
-  String get dockerUseGpuToggle => 'Utiliser le GPU NVIDIA (--gpus all)';
-
-  @override
-  String get dockerGpuReadySub => 'Accélération GPU CUDA prête dans Docker';
-
-  @override
-  String get dockerGpuNotReadySub =>
-      'Passthrough GPU non configuré — désactive pour le mode CPU (Ollama / llama.cpp)';
-
-  @override
-  String get dockerAdvancedOptions =>
-      'Options avancées (quantization, token, DOCKER_HOST distant)';
-
-  @override
-  String get dockerLaunchButton => 'Déployer & Connecter';
-
-  @override
-  String get dockerRunInBackground => 'Laisser en arrière-plan';
-
-  @override
-  String dockerManagedContainersHeader(int count) {
-    return 'Conteneurs Docker gérés ($count)';
-  }
+  String get modelsManualIdHint =>
+      'Ou saisir un identifiant (ex. openai/gpt-4o)...';
 }

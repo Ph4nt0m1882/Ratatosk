@@ -111,10 +111,7 @@ def list_eligible_inspector_models() -> list[dict[str, Any]]:
     seen_ids: set[str] = set()
 
     try:
-        from ratatosk.providers.google.provider import get_google_models_registry
-
-        registry = get_google_models_registry(force_update=False)
-        raw_google = registry.get("models", {}) if isinstance(registry, dict) else {}
+        raw_google = provider._google_provider.get_cached_models_sync()
         for row in provider.extract_structured_model_rows("google", raw_google):
             sortable.append(row)
             seen_ids.add(row[4])

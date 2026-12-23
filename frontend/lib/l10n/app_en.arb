@@ -1,381 +1,154 @@
 {
   "@@locale": "en",
   "appTitle": "Ratatosk",
-  "loginTagline": "Unified AI orchestrator on Yggdrasil",
-  "loginServerLabel": "Ratatosk Server",
-  "loginUsernameLabel": "Username",
-  "loginPasswordLabel": "Password",
-  "loginSubmitButton": "Sign in",
-  "loginOfflinePreview": "Explore interface offline",
-  "themeButtonLabel": "Theme: {themeName}",
-  "@themeButtonLabel": {
-    "placeholders": {
-      "themeName": {
-        "type": "String"
-      }
-    }
-  },
-  "languageLabel": "Language",
-  "languageEnglish": "English",
-  "languageFrench": "Français",
-  "sidebarSubtitle": "Chat notebook",
-  "sidebarCollapseTooltip": "Collapse notebook",
-  "sidebarNewChat": "New chat",
-  "sidebarMyChats": "My chats",
-  "sidebarEmptyChats": "No stories yet.\nAsk your first question!",
+  "appTagline": "Universal, open-source & self-hosted AI orchestrator",
+  "sidebarSubtitle": "Conversation notebook",
+  "sidebarCollapseTooltip": "Collapse sidebar",
+  "sidebarExpandTooltip": "Show notebook",
+  "sidebarNewChat": "New conversation",
+  "sidebarMyChats": "My conversations",
+  "sidebarEmptyChats": "No conversations yet.\nAsk anything or pick a space!",
   "sidebarRoleAdmin": "Guardian (Admin)",
   "sidebarRoleMember": "Explorer",
-  "sidebarOpenSettings": "Open settings",
-  "sidebarLogout": "Sign out",
-  "topBarOpenChats": "Chats",
-  "topBarOpenChatsTooltip": "Open chat notebook",
-  "topBarThemeTooltip": "Change colors ({themeName})",
-  "@topBarThemeTooltip": {
-    "placeholders": {
-      "themeName": {
-        "type": "String"
-      }
-    }
-  },
-  "topBarSettingsTooltip": "Settings",
-  "welcomeMorning": "Good morning, {name}!",
-  "@welcomeMorning": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "welcomeAfternoon": "Good afternoon, {name}!",
-  "@welcomeAfternoon": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "welcomeEvening": "Good evening, {name}!",
-  "@welcomeEvening": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "welcomeSubtitle": "What shall we discover, invent, or create today?",
-  "hubComingSoon": "{modeName} — Coming soon ({details})",
-  "@hubComingSoon": {
-    "placeholders": {
-      "modeName": {
-        "type": "String"
-      },
-      "details": {
-        "type": "String"
-      }
-    }
-  },
-  "hubDrawTitle": "Imagine a drawing",
-  "hubDrawSubtitle": "Dedicated studio for image creation, retouching, and manipulation",
-  "hubDrawDetails": "Image editor & studio",
-  "hubExploreTitle": "Explore the world",
-  "hubExploreSubtitle": "Interactive news map, research, and passion feed",
-  "hubExploreDetails": "World news map, research & passions",
+  "sidebarOpenSettings": "Settings",
+  "welcomeMorning": "Good morning!",
+  "welcomeAfternoon": "Good afternoon!",
+  "welcomeEvening": "Good evening!",
+  "welcomeSubtitle": "What would you like to explore, learn, build, or play today?",
+  "composerPlaceholder": "Write a message, /command, or @rule...",
+  "hubDrawTitle": "Imagine & Draw",
+  "hubDrawSubtitle": "Dedicated visual studio to generate, retouch, and compose images & media",
+  "hubExploreTitle": "Explore the World",
+  "hubExploreSubtitle": "Interactive live world map, deep web research, and passion tracking",
   "hubLearnTitle": "Learn & Write",
-  "hubLearnSubtitle": "NotebookLM-style studio: courses, emails, stories, and recipes",
-  "hubLearnDetails": "Source notebooks, learning & writing",
-  "hubPlayTitle": "Play",
-  "hubPlaySubtitle": "AI Tamagotchi, procedural dungeons, and Layton-style riddles",
-  "hubPlayDetails": "AI Tamagotchi, Mystery Dungeon & Riddles",
-  "welcomeResumeSection": "Pick up where you left off",
-  "composerHint": "Write a message, @ to activate a rule, / for commands...",
-  "composerAttach": "Attach",
-  "composerAttachTooltip": "Attach an image or file",
-  "composerSend": "Send",
-  "composerSending": "Working...",
-  "composerChangeModelTooltip": "Change model for this message",
-  "composerWebTooltip": "Choose web search mode",
-  "webOffTitle": "Offline",
-  "webOffDesc": "Answers using internal knowledge only",
-  "webStandardTitle": "Internet",
-  "webStandardDesc": "Searches the web when needed",
-  "webDeepTitle": "Deep Web",
-  "webDeepDesc": "Explores and cross-checks multiple sources",
-  "composerMemoryTooltip": "Choose conversation memory",
-  "memEcoTitle": "Eco Memory",
-  "memEcoDesc": "Keeps key context efficiently (recommended)",
-  "memAutoTitle": "Auto Memory",
-  "memAutoDesc": "Automatically adapts history to your prompt",
-  "memFullTitle": "Full Memory",
-  "memFullDesc": "Reads the entire conversation history",
-  "memFixedTitle": "Short Memory",
-  "memFixedDesc": "Only keeps the most recent messages",
-  "memNoneTitle": "No Memory",
-  "memNoneDesc": "Every message starts from a blank slate",
-  "msgInternalThinking": "Internal reasoning",
-  "msgCopyCode": "Copy",
-  "msgCopiedCode": "Copied",
-  "msgDownloadTooltip": "Download",
-  "modelSelectorTitle": "Select a model",
-  "modelSelectorRefreshTooltip": "Refresh from GitHub registry",
-  "modelSelectorSearchHint": "Search a model (Argon, Carbon, Hydrogen, Gemma...)",
-  "modelSelectorEmptySearch": "No model matches \"{query}\".",
-  "@modelSelectorEmptySearch": {
-    "placeholders": {
-      "query": {
-        "type": "String"
-      }
-    }
-  },
-  "modelSelectorFavorites": "Favorites ({count})",
-  "@modelSelectorFavorites": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "modelSelectorCount": "{count} models",
-  "@modelSelectorCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "modelSelectorRecommendedSection": "Recommended models",
-  "modelSelectorAllModels": "All models ({count})",
-  "@modelSelectorAllModels": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "modelSelectorRecommendedBadge": "Recommended",
-  "modelSelectorFreeLocal": "Free / Local",
-  "modelSelectorAddFav": "Add to favorites",
-  "modelSelectorRemoveFav": "Remove from favorites",
-  "settingsTitle": "Settings",
-  "settingsClose": "Close",
-  "settingsNavGeneralTitle": "My Space",
-  "settingsNavGeneralSub": "Profile, language & tools",
-  "settingsNavThemesTitle": "Colors & Themes",
-  "settingsNavThemesSub": "Change visual mood",
-  "settingsNavA11yTitle": "Visual Comfort",
-  "settingsNavA11ySub": "Colorblindness & contrast",
-  "settingsNavAdminTitle": "Administration",
-  "settingsNavAdminSub": "Server & System Prompts",
-  "themesSectionTitle": "Appearance Settings",
-  "themesSectionSubtitle": "Choose the application theme. \"HC\" themes provide high contrast.",
-  "themesSystemHeader": "System Themes",
-  "themesCustomHeader": "Custom Themes",
-  "themesCreateButton": "Create a theme",
-  "a11ySectionTitle": "Accessibility & Colorblindness",
-  "a11ySectionSubtitle": "High-legibility palettes calibrated for protanopia, deuteranopia, tritanopia, and achromatopsia.",
-  "a11yModesHeader": "Accessibility Themes (4 modes)",
-  "generalSectionTitle": "General Settings",
-  "generalSectionSubtitle": "Manage your language, profile, and personal MCP tool servers.",
-  "generalAccountHeader": "My Account",
-  "generalConnectedUser": "Signed in as",
-  "generalRoleLabel": "Role",
-  "generalRoleAdmin": "Administrator",
-  "generalRoleStandard": "Standard user",
-  "generalBackendServer": "Backend server",
-  "generalActiveTheme": "Active theme",
-  "generalUsernameField": "Username",
-  "generalEmailField": "Email (optional)",
-  "generalPasswordField": "New password (leave blank to keep)",
-  "generalUpdateButton": "Update",
-  "generalProfileUpdated": "Profile updated successfully.",
-  "generalMcpHeader": "MCP Servers ({count})",
-  "@generalMcpHeader": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "generalMcpImportJson": "Import JSON",
-  "generalMcpAdd": "Add",
-  "generalMcpEmpty": "No MCP server configured. Add a server or import a JSON config to extend available tools.",
-  "adminRestricted": "Restricted to administrators.",
-  "adminSectionTitle": "Administration",
-  "adminSectionSubtitle": "System Prompts management (admin only), server settings, users, and global MCP.",
-  "adminTabPrompts": "System Prompts ({count})",
-  "@adminTabPrompts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "adminTabServer": "Server Settings",
-  "adminTabUsers": "Users ({count})",
-  "@adminTabUsers": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "adminTabGlobalMcp": "Global MCP ({count})",
-  "@adminTabGlobalMcp": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "commonCancel": "Cancel",
-  "commonSave": "Save",
-  "commonDelete": "Delete",
-  "commonRefresh": "Refresh",
-  "signalsLabel": "Signals",
-  "signalsSubtitle": "Choose which live details accompany your message.",
-  "signalsExpandTooltip": "Expand signals",
-  "signalsCollapseTooltip": "Collapse signals",
-  "signalsDateTimeTitle": "Date & Time",
-  "signalsDateTimeDesc": "Local clock & timezone",
-  "signalsLocaleTitle": "App Language",
-  "signalsLocaleDesc": "Active UI language",
-  "signalsDeviceTitle": "Device",
-  "signalsLocationTitle": "Location",
-  "signalsLocationDesc": "City or coordinates",
-  "signalsWeatherTitle": "Local Weather",
-  "signalsWeatherDesc": "Live sky & temperature",
-  "signalsClipboardTitle": "Clipboard",
-  "signalsClipboardDesc": "Attach copied text",
-  "signalsCityHint": "Search street, address, or city...",
-  "signalsDetectButton": "Locate me",
-  "signalsCoarseLocationHint": "Approximate network position — click the map or search your street for exact precision",
-  "signalsStagingEmpty": "Click to attach an image or file to your message",
-  "signalsMapClickHint": "Click anywhere on the map to place your exact pin",
-  "signalsWeatherNeedLocation": "Select a location on the map first to load live local weather.",
-  "signalsOpenMapButton": "Choose on map",
-  "signalsClipboardEmpty": "Your clipboard is currently empty.",
-  "signalsClipboardRefresh": "Read clipboard",
-  "signalsSharedBadge": "Shared with message",
-  "signalsNotSharedBadge": "Not shared",
-  "signalsAttachmentsLabel": "Attachments",
-  "settingsNavCustomizationsTitle": "AI Context",
-  "settingsNavCustomizationsSub": "Persona, rules & /commands",
-  "custSectionTitle": "Dynamic AI Context",
-  "custSectionSubtitle": "Shape your Persona memory, behavioral Rules (@), and Slash Commands (/).",
-  "custTabPersona": "Persona ({count})",
-  "@custTabPersona": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "custTabRules": "Rules ({count})",
-  "@custTabRules": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "custTabCommands": "Commands ({count})",
-  "@custTabCommands": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "custOfflineNotice": "Connect to a live Ratatosk server to manage Persona, Rules, and Commands.",
-  "custScopeGlobal": "Global",
-  "custScopePersonal": "Personal",
-  "custGlobalToggle": "Global (shared with all users — Admin)",
-  "custImportMarkdown": "Import .md",
-  "custAddButton": "Create",
-  "custEditTooltip": "Edit",
-  "personaIntro": "Core facets are always included in your profile. Thematic facets are recalled automatically by semantic vector search and enriched in the background.",
-  "personaAddButton": "Add facet",
-  "personaEmpty": "No Persona facets yet. Add your core preferences or chat naturally so Ratatosk learns over time.",
-  "personaCoreBadge": "Core (Always)",
-  "personaSemanticBadge": "Semantic Vector",
-  "personaTitleField": "Facet title (e.g. Tech Stack, Culinary Tastes)",
-  "personaItemsField": "Bullet points (one fact or preference per line)",
-  "personaCoreToggle": "Core facet (always injected in every conversation)",
-  "rulesIntro": "Combine permanent guardrails, semantic auto-rules, @manual mentions, and file/task scoped rules.",
-  "rulesEmpty": "No rules configured yet. Create a rule or import a Markdown (.md / .mdc) file.",
-  "ruleModeAlways": "Always",
-  "ruleModeAuto": "Auto (Vector)",
-  "ruleModeManual": "Manual (@mention)",
-  "ruleModeScoped": "Scoped (Files / Tasks)",
-  "ruleNameField": "Rule slug (e.g. concise-code, safe-images)",
-  "ruleDescField": "Short description (optional)",
-  "ruleTriggerField": "Trigger mode",
-  "ruleAppRulesField": "When should this auto-trigger? (semantic description)",
-  "ruleFilePatternsField": "File patterns / MIME globs (comma-separated, e.g. *.dart, image/*)",
-  "ruleTargetTasksLabel": "Target AI capabilities (optional filter or scoped trigger)",
-  "ruleContentField": "Rule instructions (Markdown)",
-  "commandsIntro": "Type /command at the start of a message. Use {placeholder} in the template to inject trailing text.",
-  "@commandsIntro": {
-    "placeholders": {
-      "placeholder": {
-        "type": "String"
-      }
-    }
-  },
-  "commandsEmpty": "No slash commands yet. Create a /command or import a .md file.",
-  "commandNameField": "Command name without / (e.g. translate, review-pr)",
-  "commandDescField": "Short description (shown in / autocomplete)",
-  "commandContentField": "Prompt template (supports {placeholder} placeholder)",
-  "@commandContentField": {
-    "placeholders": {
-      "placeholder": {
-        "type": "String"
-      }
-    }
-  },
-  "composerCommandsHeader": "Slash Commands",
-  "composerRulesHeader": "Rules (@mention)",
-  "composerManageCustomizations": "Manage",
-  "composerCustomizationsPill": "Rules & /",
-  "composerCustomizationsTooltip": "Manage Persona, @rules, and /commands",
-  "adminTabAiProviders": "AI Servers ({count})",
-  "@adminTabAiProviders": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "adminProvidersHeader": "OpenAI-Compatible AI Servers",
-  "adminProvidersSubtitle": "Connect self-hosted servers (vLLM, Ollama, llama.cpp) or compatible APIs.",
-  "adminProvidersAddButton": "Add server",
-  "adminProvidersTestButton": "Test",
-  "adminProvidersEmpty": "No OpenAI-compatible server configured yet. Add a local vLLM, Ollama, or llama.cpp endpoint to expose its models in Ratatosk.",
-  "adminProviderIdField": "Provider ID (slug)",
-  "adminProviderNameField": "Display name",
-  "adminProviderUrlField": "Base URL (e.g. http://localhost:8001/v1)",
-  "adminProviderApiKeyField": "API Key (optional)",
-  "adminProviderClearKeyLabel": "Clear stored API key",
-  "adminProviderEngineField": "Engine type",
-  "adminProviderContextField": "Default context window",
-  "adminProviderToolsToggle": "Enable tool calling (builtin & MCP tools)",
-  "adminProviderVisionToggle": "Enable image attachments (vision)",
-  "dockerDeployButton": "Deploy via Docker",
-  "dockerDeployTitle": "Deploy Local / Remote AI Server (Docker)",
-  "dockerPresetsLabel": "Quick presets (optimized for 8 GB VRAM)",
-  "dockerModelField": "Model ID (HuggingFace or Ollama tag)",
-  "dockerPortField": "Host port",
-  "dockerUseGpuToggle": "Use NVIDIA GPU (--gpus all)",
-  "dockerGpuReadySub": "CUDA GPU passthrough is ready in Docker",
-  "dockerGpuNotReadySub": "GPU passthrough not configured — disable for CPU mode (Ollama / llama.cpp)",
-  "dockerAdvancedOptions": "Advanced options (quantization, token, remote DOCKER_HOST)",
-  "dockerLaunchButton": "Deploy & Connect",
-  "dockerRunInBackground": "Run in background",
-  "dockerManagedContainersHeader": "Managed Docker Containers ({count})",
-  "@dockerManagedContainersHeader": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  }
+  "hubLearnSubtitle": "NotebookLM-style studio powered by your RAG documents, courses, and notes",
+  "hubPlayTitle": "Play with AI",
+  "hubPlaySubtitle": "AI Tamagotchi, procedural mystery dungeons, puzzles, and community mods",
+  "backToHome": "Back to home",
+  "settingsTitle": "Settings & Studio",
+  "settingsAccountCards": "Account, API Cards & Costs",
+  "settingsCustomizations": "AI Studio (Persona, Rules, Skills, Hooks)",
+  "settingsModules": "Modules & Connectors",
+  "settingsAppearance": "Appearance & Accessibility",
+  "settingsAdmin": "Server, Governance & Docker",
+  "settingsAbout": "About & Open Source Credits",
+  "navChat": "Home & Chat",
+  "navAppearance": "Appearance",
+  "navAbout": "About & Credits",
+  "cmdPaletteHint": "Type a command or search... (Ctrl+K)",
+  "cmdPaletteEmpty": "No matching command.",
+  "cmdToggleLanguage": "Switch language (FR / EN)",
+  "cmdOpenSettings": "Open Settings",
+  "cmdOpenAppearance": "Open theme studio",
+  "cmdOpenAbout": "Open About & Credits",
+  "cmdSplitPane": "Open side-by-side:",
+  "catNavigation": "Spaces",
+  "catAppearance": "Appearance",
+  "catWorkspace": "Workspace",
+  "catSystem": "System",
+  "workspaceDetachTooltip": "Detach into a new window",
+  "workspaceCloseTooltip": "Close pane",
+  "workspaceReattach": "Reattach",
+  "themeStudioTitle": "Appearance & Themes",
+  "themeStudioSubtitle": "6 built-in themes, 4 color-vision palettes, and your custom creations.",
+  "themeSectionSystem": "System & Lore Themes (6)",
+  "themeSectionAccessibility": "Color-Vision Accessibility (4)",
+  "themeSectionCustom": "Custom Themes",
+  "themeCreateCustom": "Create custom theme",
+  "themeNameLabel": "Theme name",
+  "themeNameHint": "e.g. Nordic Dusk",
+  "themeDarkMode": "Dark palette",
+  "themeAccentLabel": "Accent color",
+  "themeBackgroundLabel": "Background",
+  "themeSave": "Save theme",
+  "themeSaved": "Saved",
+  "themeDelete": "Delete",
+  "themeConfirmDelete": "Confirm?",
+  "themeCancel": "Cancel",
+  "aboutSpecsHeading": "Technical specifications",
+  "aboutCreditsHeading": "Open Source credits & acknowledgements",
+  "aboutSecretsLabel": "Hidden details found",
+  "tutoHowItWorks": "How does this space work?",
+  "tutoSpaceSummary": "Each card on the home screen is a full integrated workspace — not just a prompt template. You can even open it side-by-side with your chat.",
+  "tutoWorkspaceStep1": "Click a concept card to enter its dedicated interactive studio.",
+  "tutoWorkspaceStep2": "Use the split icon on a card to keep your chat open next to it.",
+  "tutoWorkspaceStep3": "Open Settings (bottom-left) anytime for themes, API cards, skills, or server setup.",
+  "placeholderLotReady": "Integrated workspace scaffold ready — connecting to backend endpoints in its dedicated milestone.",
+  "actionOpenSplit": "Split view",
+  "eggSquirrelTitle": "Yggdrasil's Messenger",
+  "eggSquirrelMessage": "Ratatosk sprints across the World Tree — zero dropped frames!",
+  "eggVersionTitle": "Open Source Craft",
+  "eggVersionMessage": "Built with zero generic Material bloat and full respect for your RAM.",
+  "eggLoreTitle": "Between Eagle and Dragon",
+  "eggLoreMessage": "Secret command unlocked: Yggdrasil watches over Nidhogg.",
+  "authPanelTitle": "Connect to Ratatosk server",
+  "authServerOnline": "Server online",
+  "authServerOffline": "Server offline",
+  "authServerUrlLabel": "Server URL",
+  "authTestConnection": "Check",
+  "authUsernameLabel": "Username",
+  "authPasswordLabel": "Password",
+  "authRememberMe": "Stay signed in",
+  "authSignInButton": "Sign in",
+  "authSignOutButton": "Sign out",
+  "authDisconnectedTitle": "Not signed in",
+  "authTapToSignIn": "Click to sign in",
+  "chatNoModels": "No models available",
+  "chatAttachTooltip": "Attach a file",
+  "chatConnectPromptHint": "Sign in to your server to start chatting...",
+  "chatStopTooltip": "Stop generating",
+  "chatSendTooltip": "Send message",
+  "chatSelectModel": "Select model",
+  "chatOptionsButton": "Options",
+  "chatSearchOff": "No web",
+  "chatSearchStandard": "Web",
+  "chatSearchFull": "Deep web",
+  "chatHistoryEco": "Eco",
+  "chatHistoryAuto": "Auto",
+  "chatHistoryFull": "Full",
+  "chatHistoryNone": "None",
+  "chatToolsLabel": "Built-in tools",
+  "chatTemperatureLabel": "Temperature",
+  "chatThinkingLive": "Thinking",
+  "chatThinkingDone": "Thought process",
+  "chatGenerating": "Ratatosk is thinking...",
+  "chatCopy": "Copy",
+  "chatCopied": "Copied",
+  "chatHookApprove": "Approve",
+  "chatHookDeny": "Deny",
+  "chatHookApproved": "Approved",
+  "chatHookDenied": "Denied",
+  "chatLoading": "Loading conversation...",
+  "chatFilterModelsHint": "Filter models...",
+  "chatRefreshModelsTooltip": "Refresh live models & pricing",
+  "settingsModels": "Models & model.yaml",
+  "modelsPreferredSection": "Preferred models (model.yaml)",
+  "modelsManageYamlTooltip": "Configure model.yaml in Settings",
+  "modelsPreferredEmptyHint": "No preferred models configured yet.",
+  "modelsConfigureButton": "Configure",
+  "modelsProvidersSection": "By provider",
+  "modelsStatusDeprecated": "Deprecated model — slated for retirement",
+  "modelsStatusRemoved": "Removed or unavailable (kept in model.yaml)",
+  "modelsPinFavoriteTooltip": "Pin / unpin in model.yaml",
+  "modelsSettingsTitle": "Preferred Models & model.yaml",
+  "modelsSettingsSubtitle": "Choose your preferred models per task across all providers. Order is preserved and models are never auto-deleted.",
+  "modelsModeVisual": "Visual",
+  "modelsModeYaml": "Raw YAML",
+  "modelsSyncToDbLabel": "Sync model.yaml to database",
+  "modelsSyncStateCloud": "Synced (DB)",
+  "modelsSyncStateLocal": "Local only",
+  "modelsSaveYaml": "Save model.yaml",
+  "modelsTaskText": "Text & Chat",
+  "modelsTaskImage": "Images",
+  "modelsTaskEmbeddings": "Embeddings (RAG)",
+  "modelsTaskTts": "Speech (TTS)",
+  "modelsTaskStt": "Transcription (STT)",
+  "modelsTaskVideo": "Video",
+  "modelsTaskMusic": "Music",
+  "modelsTaskLive": "Live",
+  "modelsOrderHint": "order matters (#1 = default)",
+  "modelsAddButton": "Add",
+  "modelsTaskEmpty": "No preferred models for this task yet.\nClick Add or star any model from the chat picker.",
+  "modelsDefaultBadge": "Default",
+  "modelsManualIdHint": "Or enter a model ID manually (e.g. openai/gpt-4o)..."
 }

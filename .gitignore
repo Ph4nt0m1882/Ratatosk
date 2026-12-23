@@ -1,7 +1,102 @@
-# IDEs
+# ==============================================================================
+# Ratatosk — Root .gitignore (Python / FastAPI + Flutter Multiplatform + Docker)
+# ==============================================================================
+
+# --- OS & File Manager Artifacts ---
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.directory
+.Trash-*
+*~
+*.swp
+*.swo
+*.bak
+*.orig
+
+# --- IDEs & Editors ---
 .vscode/
 .idea/
+.fleet/
+.zed/
+*.iml
+*.ipr
+*.iws
+*.sublime-workspace
 
-# Secrets & Environment variables
+# --- Secrets, Keys & Environment Variables ---
 .env
+.env.*
 *.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# --- Local Databases, Runtime Data, Logs & Caches ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+logs/
+tmp/
+temp/
+.cache/
+
+# --- Python / Backend (uv, FastAPI, Ruff, pytest) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+dist/
+wheels/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+*.ipynb
+
+# --- Flutter / Dart / Multiplatform Builds ---
+/build/
+frontend/build/
+.dart_tool/
+.pub-cache/
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies
+.widget_preview/
+coverage/
+*.symbols
+*.map.json
+**/.last_build_id
+**/ephemeral/
+**/.symlinks/
+**/Pods/
+**/android/.gradle/
+**/android/local.properties
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/macos/Flutter/ephemeral/
+
+# --- Local Project Scratch & Non-Versioned Files ---
+/tools/
+schema.dbdiagram
+UI_RULES.md

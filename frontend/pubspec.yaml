@@ -1,25 +1,23 @@
 name: ratatosk_frontend
-description: "Ratatosk — Universal and self-hosted AI orchestrator frontend."
+description: "Ratatosk — Universal and self-hosted AI orchestrator."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
-  sdk: ^3.13.3
+  sdk: ^3.14.0
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
+  intl: any
   http: ^1.3.0
   shared_preferences: ^2.5.2
   flutter_svg: ^2.0.17
   file_picker: ^10.1.2
-  flutter_localizations:
-    sdk: flutter
-  intl: any
-  geolocator: ^14.0.2
-  flutter_map: ^8.3.2
-  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:
@@ -32,5 +30,7 @@ flutter:
 
   assets:
     - assets/brandings/ratatosk.svg
+    - assets/icones/models/models.svg
+    - assets/icones/universes/
     - assets/images/yggdrasil.webp
     - assets/images/nidhoggr.webp

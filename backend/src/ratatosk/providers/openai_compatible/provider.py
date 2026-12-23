@@ -544,16 +544,32 @@ class OpenAICompatibleProvider(BaseProvider):
             if owns_client:
                 await client.aclose()
 
+        # Refresh community pricing catalog quietly when querying a remote cloud API
+        from ratatosk.providers.model_catalog import is_local_endpoint, model_catalog
+
+        is_local = is_local_endpoint(self.config.base_url, self.config.engine_type)
+        if not is_local:
+            await model_catalog.refresh_async(force_update=force_update)
+
         catalog: dict[str, dict[str, Any]] = {}
         for idx, entry in enumerate(entries):
             remote_id = str(entry["id"]).strip()
             if not remote_id:
                 continue
             namespaced_id = f"{self.provider_id}/{remote_id}"
+            meta = model_catalog.lookup(
+                remote_id,
+                provider_hint=self.provider_id,
+                base_url=self.config.base_url,
+                engine_type=self.config.engine_type,
+                allow_network=False,
+            )
+
             ctx_win = (
                 entry.get("max_model_len")
                 or entry.get("context_length")
                 or entry.get("context_window")
+                or (meta.context_window if meta else None)
                 or self.config.default_context_window
             )
             try:
@@ -562,8 +578,29 @@ class OpenAICompatibleProvider(BaseProvider):
                 ctx_win_int = self.config.default_context_window
 
             pricing = _extract_model_pricing(entry, self.config)
-            tasks = _infer_model_tasks(remote_id, entry)
-            display_name = str(entry.get("name") or _format_display_name(remote_id))
+            # Fill missing pricing from community catalog for remote cloud APIs
+            if (
+                not is_local
+                and meta is not None
+                and pricing.get("input_per_1m", 0.0) == 0.0
+                and pricing.get("output_per_1m", 0.0) == 0.0
+                and (meta.input_per_1m is not None or meta.output_per_1m is not None)
+            ):
+                pricing = {
+                    "input_per_1m": float(meta.input_per_1m or 0.0),
+                    "output_per_1m": float(meta.output_per_1m or 0.0),
+                }
+
+            tasks = (
+                _infer_model_tasks(remote_id, entry)
+                if entry.get("tasks") or meta is None
+                else meta.infer_tasks()
+            )
+            display_name = str(
+                entry.get("name")
+                or (meta.display_name if meta and meta.display_name else None)
+                or _format_display_name(remote_id)
+            )
             desc = (
                 str(entry.get("description")).strip()
                 if entry.get("description")
@@ -577,11 +614,32 @@ class OpenAICompatibleProvider(BaseProvider):
                 "icon": self.config.engine_type,
                 "category": self.config.engine_type
                 if self.config.engine_type != "generic"
-                else "local",
+                else "local"
+                if is_local
+                else "cloud",
                 "tasks": tasks,
                 "tier": "standard",
+                "lifecycle_status": "deprecated"
+                if (meta is not None and meta.is_deprecated)
+                else "active",
+                "deprecation_note": (
+                    f"Deprecated ({meta.deprecation_date})"
+                    if meta and meta.deprecation_date
+                    else ("Deprecated by provider" if meta and meta.is_deprecated else None)
+                ),
                 "context_window": ctx_win_int,
                 "pricing": pricing,
+                "features": {
+                    "thinking": bool(meta.supports_reasoning)
+                    if meta and meta.supports_reasoning is not None
+                    else False,
+                    "function_calling": bool(meta.supports_tools)
+                    if meta and meta.supports_tools is not None
+                    else self.config.supports_tools,
+                    "structured_outputs": bool(meta.supports_structured_outputs)
+                    if meta and meta.supports_structured_outputs is not None
+                    else True,
+                },
                 "is_recommended": False,
                 "description": desc,
                 "rank": 100 + idx,

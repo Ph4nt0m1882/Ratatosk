@@ -31,7 +31,25 @@ from ratatosk.providers.schemas import ModelInfo, StreamEvent
 
 logger = logging.getLogger(__name__)
 
-_DEPRECATED_INSPECTOR_PREFIXES = ("gemini-2.5-", "gemini-2.0-", "gemini-1.5-")
+_DEPRECATED_INSPECTOR_PREFIXES = (
+    "gemini-2.0-",
+    "gemini-1.5-",
+    "gemini-1.0-",
+    "aqa",
+    "chat-bison",
+    "text-bison",
+)
+
+
+_GOOGLE_FAMILY_PREFIXES = (
+    "models/",
+    "gemini-",
+    "gemma-",
+    "imagen-",
+    "veo-",
+    "lyria-",
+    "deep-research-",
+)
 
 
 class RatatoskProvider(BaseProvider):
@@ -182,15 +200,37 @@ class RatatoskProvider(BaseProvider):
                 pricing_dict = (
                     m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
                 )
+                from ratatosk.providers.model_catalog import infer_canonical_provider
+
+                sub_cfg = getattr(sub_p, "config", None)
+                logo_slug = infer_canonical_provider(
+                    sub_p.provider_id,
+                    getattr(sub_cfg, "base_url", None),
+                ) or (
+                    getattr(sub_cfg, "engine_type", None)
+                    if getattr(sub_cfg, "engine_type", None)
+                    in ("ollama", "vllm", "lmstudio")
+                    else sub_p.provider_id
+                )
+                lifecycle = (
+                    "deprecated"
+                    if m.get("lifecycle_status") == "deprecated"
+                    or m.get("tier") == "legacy"
+                    else "active"
+                )
 
                 model_info = ModelInfo(
                     id=m["id"],
                     provider=sub_p.provider_id,
+                    provider_display_name=getattr(sub_p, "display_name", sub_p.provider_id),
+                    provider_logo_slug=logo_slug,
                     display_name=m.get("display_name", m["id"]),
                     icon=m.get("icon"),
                     category=m.get("category", "general"),
                     tasks=m.get("tasks", ["text-generation"]),
                     tier=m.get("tier", "standard"),
+                    lifecycle_status=lifecycle,
+                    deprecation_note=m.get("deprecation_note"),
                     context_window=m.get("limits", {}).get("context_window")
                     if "limits" in m
                     else m.get("context_window"),
@@ -271,6 +311,18 @@ class RatatoskProvider(BaseProvider):
 
         target_provider = self._models_cache.get(model)
         if not target_provider:
+            low = model.strip().lower()
+            if low.startswith(_GOOGLE_FAMILY_PREFIXES):
+                google_sub = next(
+                    (
+                        p
+                        for p in self._subproviders
+                        if p.provider_id == "google" and p.is_available()
+                    ),
+                    None,
+                )
+                if google_sub is not None:
+                    return google_sub, model.removeprefix("models/")
             raise ValueError(
                 f"Model '{model}' unknown or no available provider to handle it."
             )

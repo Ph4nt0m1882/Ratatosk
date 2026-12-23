@@ -11,41 +11,38 @@ from ratatosk.db.models import ApiKey, UsageLog
 from ratatosk.db.session import async_session_maker
 
 
-def _lookup_google_pricing(model: str) -> tuple[float, float]:
-    """Return `(input_per_1m_usd, output_per_1m_usd)` for a Google model ID."""
-    clean_id = model.strip().removeprefix("models/").removeprefix("google/")
-    try:
-        from ratatosk.providers.google.provider import get_google_models_registry
+def _lookup_provider_pricing(provider: str, model: str) -> tuple[float, float]:
+    """Return `(input_per_1m_usd, output_per_1m_usd)` across all providers.
 
-        registry = get_google_models_registry(force_update=False)
-        models = registry.get("models", {}) if isinstance(registry, dict) else {}
-        if not isinstance(models, dict):
-            return 0.0, 0.0
-        entry = models.get(clean_id)
-        if entry is None:
-            # Prefer the longest matching model prefix (deterministic across dict order)
-            for k in sorted(models.keys(), key=len, reverse=True):
-                if clean_id.startswith(k):
-                    entry = models[k]
-                    break
-        if not isinstance(entry, dict):
-            return 0.0, 0.0
-        pricing = entry.get("pricing") or {}
-        in_rate = float(pricing.get("input_per_1m") or 0.0)
-        out_rate = float(pricing.get("output_per_1m") or 0.0)
-        return in_rate, out_rate
-    except Exception:  # noqa: BLE001
-        return 0.0, 0.0
+    Priority:
+    1. Explicit admin-configured pricing on an OpenAI-compatible provider (> 0).
+    2. Live provider cache pricing (e.g. OpenRouter's per-model pricing).
+    3. Community pricing catalog (`models.dev` + `litellm`, automatically `$0` for local engines).
+    """
+    from ratatosk.providers.model_catalog import model_catalog
 
+    clean_id = model.strip().removeprefix("models/")
+    if "/" in clean_id and clean_id.startswith(f"{provider}/"):
+        clean_id = clean_id.split("/", 1)[1]
 
-def _lookup_openai_compatible_pricing(provider: str) -> tuple[float, float]:
-    """Return `(input_per_1m_usd, output_per_1m_usd)` configured on an OpenAI-compatible provider."""
-    cfg = dynamic_settings.get_openai_compatible_provider(provider)
-    if cfg is None:
-        return 0.0, 0.0
-    return (
-        float(cfg.input_price_per_1m or 0.0),
-        float(cfg.output_price_per_1m or 0.0),
+    base_url: str | None = None
+    engine_type: str | None = None
+
+    if provider != "google":
+        cfg = dynamic_settings.get_openai_compatible_provider(provider)
+        if cfg is not None:
+            base_url = cfg.base_url
+            engine_type = cfg.engine_type
+            cfg_in = float(cfg.input_price_per_1m or 0.0)
+            cfg_out = float(cfg.output_price_per_1m or 0.0)
+            if cfg_in > 0.0 or cfg_out > 0.0:
+                return cfg_in, cfg_out
+
+    return model_catalog.lookup_pricing_usd_per_1m(
+        provider,
+        clean_id,
+        base_url=base_url,
+        engine_type=engine_type,
     )
 
 
@@ -57,12 +54,13 @@ async def compute_model_cost_usd(
     output_tokens: int = 0,
     thoughts_tokens: int = 0,
 ) -> float:
-    """Compute canonical USD cost from token counts and provider registry pricing."""
+    """Compute canonical USD cost from token counts and live/community pricing."""
+    in_rate, out_rate = await asyncio.to_thread(
+        _lookup_provider_pricing, provider, model
+    )
     if provider == "google":
-        in_rate, out_rate = await asyncio.to_thread(_lookup_google_pricing, model)
         total_out = max(0, int(output_tokens)) + max(0, int(thoughts_tokens))
     else:
-        in_rate, out_rate = _lookup_openai_compatible_pricing(provider)
         # OpenAI-compatible completion_tokens already includes reasoning_tokens
         total_out = max(0, int(output_tokens))
 

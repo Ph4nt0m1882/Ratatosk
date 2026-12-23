@@ -155,6 +155,22 @@ _SPECS_LIST: tuple[PolicyKeySpec, ...] = (
         description="Allow creating, importing, updating, and deleting personal skills.",
     ),
     PolicyKeySpec(
+        key="capabilities.use_agents",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Use Subagents (AGENT.md)",
+        description="Expose accessible Open Agent Packages to the orchestrator and allow invoking subagents.",
+    ),
+    PolicyKeySpec(
+        key="capabilities.manage_agents",
+        category="capabilities",
+        value_type="bool",
+        default=True,
+        label="Manage personal agents",
+        description="Allow creating, importing, updating, and deleting personal agent packages.",
+    ),
+    PolicyKeySpec(
         key="capabilities.manage_modules",
         category="capabilities",
         value_type="bool",

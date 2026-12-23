@@ -657,6 +657,14 @@ class GoogleProvider(BaseProvider):
                 else skills_block
             )
 
+        agents_block = context.get("agents_context") or ""
+        if agents_block:
+            final_system_prompt = (
+                f"{final_system_prompt}\n\n{agents_block}"
+                if final_system_prompt
+                else agents_block
+            )
+
         rag_block = context.get("rag_context") or ""
         if rag_block:
             final_system_prompt = (

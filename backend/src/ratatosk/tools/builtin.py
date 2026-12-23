@@ -407,3 +407,121 @@ async def read_skill(
         return ToolExecutionResult(output={"error": f"Failed to read skill: {exc}"})
 
     return ToolExecutionResult(output=payload)
+
+
+@builtin_tool(visibility=ToolVisibility.ACTIVE)
+async def read_agent_spec(
+    agent_name: str,
+    ctx: ToolContext | None = None,
+) -> ToolExecutionResult:
+    """Read an Open Agent Package's `AGENT.md` orchestrator contract (`inputs`, `outputs`, execution mode, invocation & monitoring procedure).
+
+    Always call `read_agent_spec` before calling `invoke_agent` so you pass the exact required inputs and understand whether the agent runs synchronously or asynchronously.
+    """
+    from ratatosk.core.policies import resolve_user_policy_by_id
+    from ratatosk.providers.agents_spec import parse_agent_md
+    from ratatosk.providers.agents_storage import (
+        read_local_agent_single_file,
+        resolve_agent_by_name_or_id,
+        serialize_orchestrator_agent_contract,
+    )
+
+    user_id = ctx.user_id if ctx else None
+    is_admin = bool(ctx.is_admin) if ctx else False
+    policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
+    if not policy.get("capabilities.use_agents"):
+        return ToolExecutionResult(
+            output={"error": "Subagents are disabled by your access policy."}
+        )
+
+    try:
+        agent = await resolve_agent_by_name_or_id(
+            user_id, agent_name, only_active=True, include_global=True
+        )
+        _af, raw_md = await read_local_agent_single_file(agent, "AGENT.md")
+        md_text = raw_md.decode("utf-8", errors="replace")
+        spec = parse_agent_md(md_text, fallback_name=agent.name)
+        return ToolExecutionResult(
+            output=serialize_orchestrator_agent_contract(agent, spec, md_text)
+        )
+    except Exception as exc:  # noqa: BLE001
+        return ToolExecutionResult(output={"error": str(exc)})
+
+
+@builtin_tool(visibility=ToolVisibility.ACTIVE)
+async def invoke_agent(
+    agent_name: str,
+    inputs: dict[str, Any] = {},  # noqa: B006 - immutable copy taken immediately; avoids Union anyOf schema
+    file_overrides: dict[str, Any] = {},  # noqa: B006
+    mode: str = "",
+    ctx: ToolContext | None = None,
+) -> ToolExecutionResult:
+    """Invoke an Open Agent Package (`AGENT.md`) in an isolated context with its scoped tools and objective gate.
+
+    - `inputs`: Key-value inputs matching `AGENT.md` (`{{placeholder}}` text scalars or declared file inputs).
+    - `file_overrides`: Optional `{relative_path: content_or_attachment_dict}` overrides (can replace `objective.py` or workspace files; `AGENT.md` cannot be overwritten).
+    - `mode`: Optional `"sync"` or `"async"` override (defaults to the package's `execution.mode`).
+    """
+    from ratatosk.providers.agents_runtime import agent_run_manager
+
+    user_id = ctx.user_id if ctx else None
+    is_admin = bool(ctx.is_admin) if ctx else False
+    conv_id = ctx.conversation_id if ctx else None
+
+    try:
+        res = await agent_run_manager.invoke(
+            agent_name_or_id=agent_name,
+            inputs=inputs or {},
+            file_overrides=file_overrides or {},
+            mode_override=mode.strip() or None,
+            user_id=user_id,
+            is_admin=is_admin,
+            conversation_id=conv_id,
+        )
+        return ToolExecutionResult(output=res)
+    except Exception as exc:  # noqa: BLE001
+        return ToolExecutionResult(output={"error": str(exc)})
+
+
+@builtin_tool(visibility=ToolVisibility.ACTIVE)
+async def manage_agent_run(
+    action: str = "status",
+    run_id: str = "",
+    ctx: ToolContext | None = None,
+) -> ToolExecutionResult:
+    """Monitor or cancel asynchronous background agent runs (`action`: `'status'`, `'list'`, or `'cancel'`)."""
+    from ratatosk.core.policies import resolve_user_policy_by_id
+    from ratatosk.providers.agents_runtime import agent_run_manager
+
+    user_id = ctx.user_id if ctx else None
+    is_admin = bool(ctx.is_admin) if ctx else False
+    policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
+    if not policy.get("capabilities.use_agents"):
+        return ToolExecutionResult(
+            output={"error": "Subagents are disabled by your access policy."}
+        )
+
+    act = action.strip().lower()
+    try:
+        if act == "list":
+            runs = agent_run_manager.list_runs(user_id=user_id, is_admin=is_admin)
+            return ToolExecutionResult(
+                output={"runs": [r.to_dict(include_diagnostics=is_admin) for r in runs]}
+            )
+        if not run_id.strip():
+            return ToolExecutionResult(
+                output={"error": "'run_id' is required for status or cancel."}
+            )
+        if act == "cancel":
+            rec = agent_run_manager.cancel_run(
+                run_id.strip(), user_id=user_id, is_admin=is_admin
+            )
+            return ToolExecutionResult(
+                output=rec.to_dict(include_diagnostics=is_admin)
+            )
+        rec = agent_run_manager.get_run(
+            run_id.strip(), user_id=user_id, is_admin=is_admin
+        )
+        return ToolExecutionResult(output=rec.to_dict(include_diagnostics=is_admin))
+    except Exception as exc:  # noqa: BLE001
+        return ToolExecutionResult(output={"error": str(exc)})

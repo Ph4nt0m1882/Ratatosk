@@ -37,6 +37,7 @@ from ratatosk.providers.schemas import (
     StreamEvent,
     ToolResultEvent,
 )
+from ratatosk.providers.agents_storage import build_agents_context_block
 from ratatosk.providers.skills import build_skills_context_block
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -282,8 +283,13 @@ class BaseProvider(ABC):
                 return ""
             return await build_skills_context_block(effective_user_id)
 
-        # Wave 2: persona, rules, RAG, and skills catalog all in parallel
-        persona_block, rules_block, (rag_block, rag_sources), skills_block = (
+        async def _load_agents() -> str:
+            if not user_policy.get("capabilities.use_agents"):
+                return ""
+            return await build_agents_context_block(effective_user_id)
+
+        # Wave 2: persona, rules, RAG, skills, and agents catalogs all in parallel
+        persona_block, rules_block, (rag_block, rag_sources), skills_block, agents_block = (
             await asyncio.gather(
                 build_persona_context_block(
                     effective_user_id,
@@ -301,6 +307,7 @@ class BaseProvider(ABC):
                 ),
                 _load_rag(),
                 _load_skills(),
+                _load_agents(),
             )
         )
         context["persona_context"] = persona_block
@@ -308,6 +315,7 @@ class BaseProvider(ABC):
         context["rag_context"] = rag_block
         context["rag_sources"] = rag_sources
         context["skills_context"] = skills_block
+        context["agents_context"] = agents_block
 
         return context
 

@@ -24,6 +24,7 @@ class DestPaths(StrEnum):
     PREVIEWS = "previews"
     DOCUMENTS = "documents"
     SKILLS = "skills"
+    AGENTS = "agents"
 
 
 _INITIALIZED_STORAGE_ROOTS: set[Path] = set()

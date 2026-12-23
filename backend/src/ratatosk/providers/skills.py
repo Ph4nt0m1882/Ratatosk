@@ -23,7 +23,7 @@ import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -50,6 +50,7 @@ logger = logging.getLogger(__name__)
 MAX_IMPORT_ARCHIVE_BYTES = 25 * 1024 * 1024  # 25 MiB
 MAX_IMPORT_FILES = 250
 MAX_SKILL_FILE_READ_CHARS = 32_000
+BUILTIN_SKILLS_DIR = Path(__file__).resolve().parents[3] / "assets" / "skills"
 
 _GITHUB_TREE_RE = re.compile(
     r"^/([^/]+)/([^/]+?)(?:\.git)?(?:/tree/([^/]+)(?:/(.*))?)?/?$"
@@ -771,6 +772,46 @@ async def export_customizations_zip(
 # ==================== UNIFIED LISTING & PROGRESSIVE DISCLOSURE ====================
 
 
+def _load_builtin_skills() -> tuple[list[UnifiedSkillView], dict[str, dict[str, bytes]]]:
+    """Load read-only built-in skills shipped in `backend/assets/skills/<slug>/SKILL.md`."""
+    views: list[UnifiedSkillView] = []
+    bundles: dict[str, dict[str, bytes]] = {}
+    if not BUILTIN_SKILLS_DIR.is_dir():
+        return views, bundles
+    for folder in sorted(BUILTIN_SKILLS_DIR.iterdir()):
+        entry = folder / "SKILL.md"
+        if not folder.is_dir() or not entry.is_file():
+            continue
+        files_map: dict[str, bytes] = {}
+        for fp in sorted(folder.rglob("*")):
+            if fp.is_file():
+                rel = str(fp.relative_to(folder)).replace("\\", "/")
+                files_map[rel] = fp.read_bytes()
+        parsed = parse_skill_md(
+            files_map["SKILL.md"].decode("utf-8", errors="replace"),
+            fallback_name=folder.name,
+        )
+        bundles[parsed.name] = files_map
+        views.append(
+            UnifiedSkillView(
+                id=f"builtin:{parsed.name}",
+                name=parsed.name,
+                description=parsed.description,
+                version=parsed.version,
+                is_global=True,
+                user_id=None,
+                is_active=True,
+                storage="builtin",
+                storage_label="Ratatosk Built-in",
+                read_only=True,
+                content_hash=compute_bundle_hash(files_map),
+                frontmatter=parsed.frontmatter,
+                files=build_skill_file_summaries(files_map),
+            )
+        )
+    return views, bundles
+
+
 async def list_accessible_skills(
     user_id: str | None,
     *,
@@ -779,7 +820,7 @@ async def list_accessible_skills(
     only_active: bool = False,
     storage_filter: str | None = None,
 ) -> list[UnifiedSkillView]:
-    """Return unified skills catalog merging Ratatosk local DB + active Modules (bundles & federated connectors)."""
+    """Return unified skills catalog merging Ratatosk local DB + built-in skills + active Modules."""
     results: list[UnifiedSkillView] = []
 
     if not storage_filter or storage_filter == "ratatosk":
@@ -799,6 +840,13 @@ async def list_accessible_skills(
             stmt = stmt.order_by(Skill.name.asc(), Skill.updated_at.desc())
             rows = (await session.execute(stmt)).scalars().all()
             results.extend(_skill_orm_to_view(r) for r in rows)
+
+    if include_global and (not storage_filter or storage_filter == "builtin"):
+        existing_slugs = {s.name.lower() for s in results}
+        builtin_views, _ = await asyncio.to_thread(_load_builtin_skills)
+        for bv in builtin_views:
+            if bv.name.lower() not in existing_slugs:
+                results.append(bv)
 
     if include_modules and storage_filter != "ratatosk":
         try:
@@ -864,6 +912,18 @@ async def resolve_and_read_skill_file(
     if chosen.storage == "ratatosk":
         raw_bytes, mime_type = await read_local_skill_file(chosen.id, clean_rel)
         available_files = [f.relative_path for f in chosen.files]
+    elif chosen.storage == "builtin":
+        _, builtin_bundles = await asyncio.to_thread(_load_builtin_skills)
+        b_files = builtin_bundles.get(chosen.name) or {}
+        if clean_rel.upper() == "SKILL.MD":
+            clean_rel = "SKILL.md"
+        if clean_rel not in b_files:
+            raise FileNotFoundError(
+                f"File '{clean_rel}' not found in built-in skill '{chosen.name}'."
+            )
+        raw_bytes = b_files[clean_rel]
+        mime_type = guess_mime_type(clean_rel)
+        available_files = sorted(b_files.keys())
     else:
         from ratatosk.modules.registry import module_registry
 

@@ -1,3 +1,4 @@
+from .agent import Agent, AgentFile
 from .api_key import ApiKey
 from .attachment import Attachment, MessageAttachment
 from .conversation import Conversation, Message
@@ -16,6 +17,8 @@ from .users import User, UserSession
 
 __all__ = [
     "AccessPolicy",
+    "Agent",
+    "AgentFile",
     "ApiKey",
     "Attachment",
     "Command",

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from ratatosk.core.security import get_current_user
 
+from .agents.router import router as agents_router
 from .attachments.router import router as attachments_router
 from .commands.router import router as commands_router
 from .conversations.router import router as conversation_router
@@ -23,6 +24,7 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
 )
 
+router.include_router(agents_router)
 router.include_router(attachments_router)
 router.include_router(commands_router)
 router.include_router(conversation_router)

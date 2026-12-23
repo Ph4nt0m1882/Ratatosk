@@ -320,6 +320,7 @@ def _build_system_prompt(context: dict[str, Any]) -> str:
         "rules_context",
         "command_context",
         "skills_context",
+        "agents_context",
         "rag_context",
     ):
         val = (context.get(key) or "").strip()

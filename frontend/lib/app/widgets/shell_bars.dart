@@ -14,7 +14,9 @@ class CalmTopBar extends StatelessWidget {
     required this.localeController,
     required this.paneRegistry,
     required this.onTogglePalette,
+    required this.onToggleLanguagePicker,
     required this.onOpenSettings,
+    this.languagePickerOpen = false,
     this.settingsButtonKey,
     this.settingsOpen = false,
     this.onCloseSettings,
@@ -27,7 +29,9 @@ class CalmTopBar extends StatelessWidget {
   final LocaleController localeController;
   final Map<String, WorkspacePaneSpec> paneRegistry;
   final VoidCallback onTogglePalette;
+  final VoidCallback onToggleLanguagePicker;
   final VoidCallback onOpenSettings;
+  final bool languagePickerOpen;
   final Key? settingsButtonKey;
   final bool settingsOpen;
   final VoidCallback? onCloseSettings;
@@ -98,11 +102,16 @@ class CalmTopBar extends StatelessWidget {
             compact: true,
             onPressed: onTogglePalette,
           ),
-          DsButton(
-            label: localeController.locale.languageCode.toUpperCase(),
-            variant: DsButtonVariant.ghost,
-            compact: true,
-            onPressed: localeController.toggleLocale,
+          const SizedBox(width: 4),
+          ListenableBuilder(
+            listenable: localeController,
+            builder: (_, _) => DsButton(
+              label: localeController.activeLanguage.shortCode,
+              icon: Icons.translate_rounded,
+              variant: DsButtonVariant.ghost,
+              compact: true,
+              onPressed: onToggleLanguagePicker,
+            ),
           ),
           if (sidebarHidden)
             DsIconButton(

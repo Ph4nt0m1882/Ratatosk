@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,6 +15,7 @@ from ratatosk.providers.provider import (
     SearchMode,
     StandardSearchMode,
 )
+from ratatosk.tools.discovery import ClientToolSpec
 
 
 class ChatAttachmentInput(BaseModel):
@@ -28,6 +29,12 @@ class ChatMessage(BaseModel):
     attachments: list[ChatAttachmentInput] = Field(default_factory=list)
 
 
+class ClientToolResultRequest(BaseModel):
+    ok: bool = True
+    result: Any = None
+    error: str | None = None
+
+
 class ChatRequest(BaseModel):
     model: str
     messages: list[ChatMessage] = Field(min_length=1)
@@ -36,6 +43,9 @@ class ChatRequest(BaseModel):
     fixed_history_count: int = Field(default=10, gt=0, le=200)
     search_mode: Literal["no_search", "search", "full_search"] = "search"
     enable_builtin_tools: bool = True
+    tool_discovery_mode: Literal["dynamic", "eager"] = "dynamic"
+    discovered_sources: list[str] = Field(default_factory=list)
+    client_tools: list[ClientToolSpec] = Field(default_factory=list)
     unlocked_tools: list[str] = Field(default_factory=list)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     instant_context: InstantContext | None = None

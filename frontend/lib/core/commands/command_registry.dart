@@ -26,6 +26,8 @@ class AppCommand {
     required this.icon,
     required this.handler,
     this.subtitle,
+    this.aiDescription,
+    this.parametersSchema,
     this.shortcutLabel,
     this.visibility = CommandVisibility.kornak,
     this.hiddenFromPalette = false,
@@ -37,11 +39,28 @@ class AppCommand {
   final IconData icon;
   final AppCommandHandler handler;
   final String? subtitle;
+  final String? aiDescription;
+  final Map<String, dynamic>? parametersSchema;
   final String? shortcutLabel;
   final CommandVisibility visibility;
 
   /// If true, only surfaces when the user types its exact command id (great for Easter Eggs).
   final bool hiddenFromPalette;
+
+  Map<String, dynamic> toClientToolSpec() => {
+        'command_id': id,
+        'description': (aiDescription ??
+                (subtitle != null && subtitle!.isNotEmpty
+                    ? '$title — $subtitle'
+                    : title))
+            .trim(),
+        'category': category,
+        'parameters_schema': parametersSchema ??
+            const <String, dynamic>{
+              'type': 'object',
+              'properties': <String, dynamic>{},
+            },
+      };
 }
 
 class CommandExecutionException implements Exception {
@@ -94,6 +113,16 @@ class CommandRegistry extends ChangeNotifier {
       }
       return false;
     }).toList();
+  }
+
+  /// Export AI-visible commands as backend `ClientToolSpec` JSON objects for Dynamic Tool Discovery.
+  List<Map<String, dynamic>> exportClientToolSpecs({
+    Set<String> unlockedKornakIds = const {},
+  }) {
+    return [
+      for (final c in listForAi(unlockedKornakIds: unlockedKornakIds))
+        c.toClientToolSpec(),
+    ];
   }
 
   /// Commands searchable by a human in the `Ctrl+K` palette.

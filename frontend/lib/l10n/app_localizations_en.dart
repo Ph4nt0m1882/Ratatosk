@@ -129,7 +129,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cmdPaletteEmpty => 'No matching command.';
 
   @override
-  String get cmdToggleLanguage => 'Switch language (FR / EN)';
+  String get cmdToggleLanguage => 'Switch language (FR / EN / ES)';
 
   @override
   String get cmdOpenSettings => 'Open Settings';

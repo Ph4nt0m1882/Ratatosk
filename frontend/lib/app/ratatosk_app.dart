@@ -5,13 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/auth/session_controller.dart';
 import '../core/commands/command_registry.dart';
+import '../core/l10n/dynamic_app_localizations.dart';
 import '../core/l10n/locale_controller.dart';
 import '../core/mods/mod_host_controller.dart';
 import '../core/network/ratatosk_api_client.dart';
 import '../design_system/design_system.dart';
 import '../features/chat/controllers/chat_controller.dart';
 import '../features/chat/controllers/model_preferences_controller.dart';
-import '../l10n/app_localizations.dart';
 import 'app_shell.dart';
 
 /// Root Ratatosk application wiring the 3-level architecture cleanly.
@@ -107,6 +107,7 @@ class _RatatoskAppState extends State<RatatoskApp> {
       _chatController = ChatController(
         session: _sessionController,
         modelPreferences: _modelPreferencesController,
+        commandRegistry: _commandRegistry,
       );
       _ownsChat = true;
     }
@@ -137,19 +138,29 @@ class _RatatoskAppState extends State<RatatoskApp> {
       ]),
       builder: (context, _) {
         final spec = widget.themeController.activeTheme;
+        final matLocale = widget.localeController.materialLocale;
         return MaterialApp(
           title: 'Ratatosk',
           debugShowCheckedModeBanner: false,
           scrollBehavior: const DsScrollBehavior(),
           theme: spec.toThemeData(),
-          locale: widget.localeController.locale,
-          supportedLocales: LocaleController.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
+          locale: matLocale,
+          supportedLocales: [
+            const Locale('en'),
+            if (matLocale.languageCode != 'en') matLocale,
+          ],
+          localizationsDelegates: [
+            DynamicAppLocalizationsDelegate(widget.localeController),
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          builder: (context, child) {
+            return Directionality(
+              textDirection: widget.localeController.textDirection,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: RatatoskAppShell(
             themeController: widget.themeController,
             localeController: widget.localeController,

@@ -37,7 +37,7 @@
   "navAbout": "About & Credits",
   "cmdPaletteHint": "Type a command or search... (Ctrl+K)",
   "cmdPaletteEmpty": "No matching command.",
-  "cmdToggleLanguage": "Switch language (FR / EN)",
+  "cmdToggleLanguage": "Switch language (FR / EN / ES)",
   "cmdOpenSettings": "Open Settings",
   "cmdOpenAppearance": "Open theme studio",
   "cmdOpenAbout": "Open About & Credits",

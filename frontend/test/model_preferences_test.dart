@@ -10,13 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ratatosk_frontend/app/ratatosk_app.dart';
 import 'package:ratatosk_frontend/core/auth/session_controller.dart';
-import 'package:ratatosk_frontend/core/l10n/locale_controller.dart';
 import 'package:ratatosk_frontend/core/network/ratatosk_api_client.dart';
 import 'package:ratatosk_frontend/design_system/design_system.dart';
 import 'package:ratatosk_frontend/features/chat/controllers/chat_controller.dart';
 import 'package:ratatosk_frontend/features/chat/controllers/model_preferences_controller.dart';
 import 'package:ratatosk_frontend/features/chat/models/chat_models.dart';
 import 'package:ratatosk_frontend/features/chat/models/model_preferences.dart';
+
+import 'test_locale_helper.dart';
 import 'package:ratatosk_frontend/features/chat/widgets/provider_logo_badge.dart';
 import 'package:ratatosk_frontend/widgets/animated_ratatosk.dart';
 
@@ -226,7 +227,7 @@ tasks:
       );
       final chat = ChatController(session: session, modelPreferences: prefsCtrl);
       final themeCtrl = ThemeController();
-      final localeCtrl = LocaleController();
+      final localeCtrl = createTestGithubLocaleController();
       final eggs = EasterEggRegistry(eggs: const []);
 
       addTearDown(() {
@@ -255,6 +256,7 @@ tasks:
       // #1 active preferred model from model.yaml is automatically selected as default!
       expect(chat.selectedModel?.id, 'openai/gpt-4.1-mini');
 
+      await localeCtrl.setLocaleByCode('fr');
       await tester.pumpWidget(
         RatatoskApp(
           themeController: themeCtrl,

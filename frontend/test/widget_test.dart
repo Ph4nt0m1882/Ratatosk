@@ -8,11 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ratatosk_frontend/app/ratatosk_app.dart';
 import 'package:ratatosk_frontend/app/widgets/ratatosk_brand_mark.dart';
 import 'package:ratatosk_frontend/core/commands/command_registry.dart';
-import 'package:ratatosk_frontend/core/l10n/locale_controller.dart';
 import 'package:ratatosk_frontend/core/network/ratatosk_api_client.dart';
 import 'package:ratatosk_frontend/design_system/design_system.dart';
 import 'package:ratatosk_frontend/features/home/widgets/concept_hub_card.dart';
 import 'package:ratatosk_frontend/widgets/animated_ratatosk.dart';
+
+import 'test_locale_helper.dart';
 
 void main() {
   setUpAll(() {
@@ -168,7 +169,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final themeCtrl = ThemeController();
-    final localeCtrl = LocaleController();
+    final localeCtrl = createTestGithubLocaleController();
+    await localeCtrl.setLocaleByCode('fr');
     final eggs = EasterEggRegistry(
       eggs: const [
         EasterEggSpec(id: 'egg_lore', title: 'Lore', message: 'Secret'),

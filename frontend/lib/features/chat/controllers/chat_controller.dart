@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/auth/session_controller.dart';
+import '../../../core/commands/command_registry.dart';
 import '../../../core/network/ratatosk_api_client.dart';
 import '../models/chat_models.dart';
 import '../models/model_preferences.dart';
@@ -18,6 +19,7 @@ class ChatController extends ChangeNotifier {
   ChatController({
     required this.session,
     this.modelPreferences,
+    this.commandRegistry,
   }) {
     session.addListener(_onSessionChanged);
     modelPreferences?.addListener(_onPreferencesChanged);
@@ -25,6 +27,8 @@ class ChatController extends ChangeNotifier {
 
   final SessionController session;
   final ModelPreferencesController? modelPreferences;
+  final CommandRegistry? commandRegistry;
+  bool _pendingNewConversation = false;
 
   List<ChatModelOption> _allModels = const [];
   List<ChatModelOption> _models = const [];
@@ -475,6 +479,9 @@ class ChatController extends ChangeNotifier {
       'history_mode': _historyMode,
       'search_mode': _searchMode,
       'enable_builtin_tools': _enableBuiltinTools,
+      'tool_discovery_mode': 'dynamic',
+      if (commandRegistry != null)
+        'client_tools': commandRegistry!.exportClientToolSpecs(),
       'temperature': _temperature,
     };
 
@@ -577,6 +584,8 @@ class ChatController extends ChangeNotifier {
           ),
         );
         notifyListeners();
+      case 'client_tool_request':
+        unawaited(_executeClientToolRequest(json));
       case 'image_progress':
         assistantMsg.imageProgress = ChatImageProgress(
           step: (json['step'] as num?)?.toInt() ?? 0,
@@ -629,12 +638,75 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  void scheduleNewConversationAfterStream() {
+    _pendingNewConversation = true;
+  }
+
+  Future<void> _executeClientToolRequest(Map<String, dynamic> json) async {
+    final invocationId = (json['invocation_id'] ?? '').toString();
+    final commandId = (json['command_id'] ?? '').toString();
+    final args = (json['args'] as Map?)?.cast<String, dynamic>() ?? const {};
+    if (invocationId.isEmpty) return;
+
+    final registry = commandRegistry;
+    if (registry == null) {
+      await _postClientToolResult(
+        invocationId,
+        ok: false,
+        error: 'Client command registry is unavailable.',
+      );
+      return;
+    }
+
+    try {
+      final result = await registry.execute(
+        commandId,
+        args: args,
+        actor: CommandActor.ai,
+      );
+      await _postClientToolResult(invocationId, ok: true, result: result);
+    } catch (err) {
+      await _postClientToolResult(
+        invocationId,
+        ok: false,
+        error: err.toString(),
+      );
+    }
+  }
+
+  Future<void> _postClientToolResult(
+    String invocationId, {
+    required bool ok,
+    dynamic result,
+    String? error,
+  }) async {
+    try {
+      await session.api.postJson(
+        '/chat/client-tools/$invocationId/result',
+        body: {
+          'ok': ok,
+          'result': ?result,
+          'error': ?error,
+        },
+      );
+    } catch (_) {
+      // Ignore network race if stream was already aborted.
+    }
+  }
+
   void _finishStream(ChatMessageItem assistantMsg) {
     assistantMsg.textNotifier.flush();
     assistantMsg.thinkingNotifier.flush();
     assistantMsg.isStreaming = false;
     _streaming = false;
     _activeStreamSub = null;
+    if (_pendingNewConversation) {
+      _pendingNewConversation = false;
+      _activeConversationId = null;
+      _activeConversationTitle = '';
+      _activeConversationCost = 0.0;
+      _clearMessages();
+    }
     notifyListeners();
   }
 

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "default_locale": "en",
+  "languages": [
+    {
+      "code": "en",
+      "short_code": "EN",
+      "native_name": "English",
+      "english_name": "English",
+      "rtl": false,
+      "file": "en.json",
+      "key_count": 151
+    },
+    {
+      "code": "fr",
+      "short_code": "FR",
+      "native_name": "Français",
+      "english_name": "French",
+      "rtl": false,
+      "file": "fr.json",
+      "key_count": 151
+    },
+    {
+      "code": "es",
+      "short_code": "ES",
+      "native_name": "Español",
+      "english_name": "Spanish",
+      "rtl": false,
+      "file": "es.json",
+      "key_count": 151
+    }
+  ]
+}

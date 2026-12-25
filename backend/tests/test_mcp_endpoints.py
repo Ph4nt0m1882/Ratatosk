@@ -381,6 +381,7 @@ class TestMCPEndpointsSuite(unittest.IsolatedAsyncioTestCase):
                     messages=[{"role": "user", "content": "Compute Fib(12) via Docker MCP"}],
                     user_id=self.alice.id,
                     search_mode=NoSearchMode(),
+                    tool_discovery_mode="eager",
                 )
             ]
 

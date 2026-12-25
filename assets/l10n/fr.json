@@ -1,5 +1,4 @@
 {
-  "@@locale": "fr",
   "appTitle": "Ratatosk",
   "appTagline": "Orchestrateur IA universel, open source et auto-hébergé",
   "sidebarSubtitle": "Carnet d'échanges",
@@ -37,7 +36,7 @@
   "navAbout": "À propos & Crédits",
   "cmdPaletteHint": "Taper une commande ou rechercher... (Ctrl+K)",
   "cmdPaletteEmpty": "Aucune commande correspondante.",
-  "cmdToggleLanguage": "Changer de langue (FR / EN)",
+  "cmdToggleLanguage": "Changer de langue (FR / EN / ES)",
   "cmdOpenSettings": "Ouvrir les réglages",
   "cmdOpenAppearance": "Ouvrir le studio de thèmes",
   "cmdOpenAbout": "Ouvrir À propos & Crédits",

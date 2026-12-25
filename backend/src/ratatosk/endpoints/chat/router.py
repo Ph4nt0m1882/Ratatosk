@@ -15,8 +15,9 @@ from ratatosk.providers import provider
 from ratatosk.providers.model_catalog import model_catalog
 from ratatosk.providers.provider import NoSearchMode
 from ratatosk.providers.schemas import ModelInfo
+from ratatosk.tools.discovery import client_tool_broker
 
-from .models import ChatRequest
+from .models import ChatRequest, ClientToolResultRequest
 
 router = APIRouter(
     prefix="/chat",
@@ -166,9 +167,45 @@ async def chat(
             search_mode=effective_search_mode,
             temperature=request.temperature,
             enable_builtin_tools=request.enable_builtin_tools,
+            tool_discovery_mode=request.tool_discovery_mode,
+            discovered_sources=request.discovered_sources,
+            client_tools=request.client_tools,
             unlocked_tools=request.unlocked_tools,
             instant_context=request.instant_context,
         ):
             yield {"event": event.type, "data": event.model_dump_json()}
 
     return EventSourceResponse(_sse_generator())
+
+
+@router.get("/client-tools/pending")
+async def list_pending_client_tools(
+    user: Annotated[User, Depends(get_current_user)],
+):
+    return client_tool_broker.list_pending(user_id=None if user.is_admin else user.id)
+
+
+@router.post("/client-tools/{invocation_id}/result")
+async def submit_client_tool_result(
+    invocation_id: str,
+    payload: ClientToolResultRequest,
+    user: Annotated[User, Depends(get_current_user)],
+):
+    """Resume a paused chat stream with the execution result of a client-side UI/window command."""
+    try:
+        resolved = client_tool_broker.submit_result(
+            invocation_id,
+            ok=payload.ok,
+            result=payload.result,
+            error=payload.error,
+            user_id=user.id,
+            is_admin=user.is_admin,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if not resolved:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Pending client tool invocation '{invocation_id}' not found or already resolved.",
+        )
+    return {"resolved": True, "invocation_id": invocation_id}

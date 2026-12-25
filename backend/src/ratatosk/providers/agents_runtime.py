@@ -471,7 +471,12 @@ async def _emulate_json_tool_turn_google(
     resp = await client.aio.models.generate_content(
         model=clean_model,
         contents=contents,
-        config=genai_types.GenerateContentConfig(temperature=0.2),
+        config=genai_types.GenerateContentConfig(
+            temperature=0.2,
+            automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
+        ),
     )
     raw_txt = (getattr(resp, "text", None) or "").strip()
     cleaned = raw_txt

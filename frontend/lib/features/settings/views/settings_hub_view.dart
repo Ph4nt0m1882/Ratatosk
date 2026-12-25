@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/widgets/ratatosk_brand_mark.dart';
 import '../../../core/auth/session_controller.dart';
+import '../../../core/l10n/language_picker_panel.dart';
 import '../../../core/l10n/locale_controller.dart';
 import '../../../design_system/design_system.dart';
 import '../../appearance/views/theme_studio_view.dart';
@@ -50,6 +51,7 @@ class SettingsHubView extends StatefulWidget {
 
 class _SettingsHubViewState extends State<SettingsHubView> {
   late SettingsCategory _selected = widget.initialCategory;
+  bool _languagePickerOpen = false;
 
   @override
   void didUpdateWidget(covariant SettingsHubView oldWidget) {
@@ -367,13 +369,35 @@ class _SettingsHubViewState extends State<SettingsHubView> {
                       }).toList(),
                     ),
                   ),
-                  DsButton(
-                    label:
-                        '${l10n.settingsAppearance.split(' ').first} · ${widget.localeController.locale.languageCode.toUpperCase()}',
-                    icon: Icons.translate_rounded,
-                    variant: DsButtonVariant.ghost,
-                    compact: true,
-                    onPressed: widget.localeController.toggleLocale,
+                  DsSlideReveal(
+                    visible: _languagePickerOpen,
+                    child: _languagePickerOpen
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: LanguagePickerPanel(
+                              localeController: widget.localeController,
+                              maxListHeight: 210,
+                              onSelected: () =>
+                                  setState(() => _languagePickerOpen = false),
+                              onClose: () =>
+                                  setState(() => _languagePickerOpen = false),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  ListenableBuilder(
+                    listenable: widget.localeController,
+                    builder: (_, _) => DsButton(
+                      label: widget.localeController.activeLanguage.nativeName,
+                      icon: Icons.translate_rounded,
+                      variant: _languagePickerOpen
+                          ? DsButtonVariant.secondary
+                          : DsButtonVariant.ghost,
+                      compact: true,
+                      onPressed: () => setState(
+                        () => _languagePickerOpen = !_languagePickerOpen,
+                      ),
+                    ),
                   ),
                 ],
               ),

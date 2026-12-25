@@ -24,21 +24,17 @@ class WatermarkCanvas extends StatelessWidget {
             Positioned.fill(
               child: IgnorePointer(
                 child: RepaintBoundary(
-                  child: Opacity(
-                    opacity: spec.watermarkOpacity.clamp(0.0, 0.25),
-                    child: ColorFiltered(
-                      colorFilter: ColorFilter.mode(
-                        spec.watermarkColor ?? spec.accentColor,
-                        BlendMode.srcATop,
-                      ),
-                      child: Image.asset(
-                        spec.watermarkAsset!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 1280,
-                        filterQuality: FilterQuality.low,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
+                  child: Image.asset(
+                    spec.watermarkAsset!,
+                    fit: BoxFit.cover,
+                    cacheWidth: 1280,
+                    filterQuality: FilterQuality.low,
+                    color: spec.watermarkColor ?? spec.accentColor,
+                    colorBlendMode: BlendMode.srcATop,
+                    opacity: AlwaysStoppedAnimation(
+                      spec.watermarkOpacity.clamp(0.0, 0.25),
                     ),
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
               ),

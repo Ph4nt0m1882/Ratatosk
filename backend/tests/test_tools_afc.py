@@ -847,6 +847,7 @@ class TestAFCToolsAndWebSearch(unittest.IsolatedAsyncioTestCase):
                         }
                     ],
                     user_id=self.user.id,
+                    tool_discovery_mode="eager",
                 )
             ]
 

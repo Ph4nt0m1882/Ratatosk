@@ -9,11 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ratatosk_frontend/app/ratatosk_app.dart';
 import 'package:ratatosk_frontend/core/auth/session_controller.dart';
-import 'package:ratatosk_frontend/core/l10n/locale_controller.dart';
 import 'package:ratatosk_frontend/core/network/ratatosk_api_client.dart';
 import 'package:ratatosk_frontend/design_system/design_system.dart';
 import 'package:ratatosk_frontend/features/chat/controllers/chat_controller.dart';
 import 'package:ratatosk_frontend/widgets/animated_ratatosk.dart';
+
+import 'test_locale_helper.dart';
 
 /// Controllable fake HTTP client supporting both JSON REST calls and live SSE streams.
 class _FakeRatatoskHttpClient extends http.BaseClient {
@@ -173,7 +174,7 @@ void main() {
       final session = SessionController(apiClient: apiClient);
       final chat = ChatController(session: session);
       final themeCtrl = ThemeController();
-      final localeCtrl = LocaleController();
+      final localeCtrl = createTestGithubLocaleController();
       final eggs = EasterEggRegistry(eggs: const []);
 
       addTearDown(() async {
@@ -185,6 +186,7 @@ void main() {
         eggs.dispose();
       });
 
+      await localeCtrl.setLocaleByCode('fr');
       await tester.pumpWidget(
         RatatoskApp(
           themeController: themeCtrl,
@@ -328,7 +330,7 @@ void main() {
       final session = SessionController(apiClient: apiClient);
       final chat = ChatController(session: session);
       final themeCtrl = ThemeController();
-      final localeCtrl = LocaleController();
+      final localeCtrl = createTestGithubLocaleController();
       final eggs = EasterEggRegistry(eggs: const []);
 
       addTearDown(() async {
@@ -346,6 +348,7 @@ void main() {
         password: 'pw',
       );
 
+      await localeCtrl.setLocaleByCode('fr');
       await tester.pumpWidget(
         RatatoskApp(
           themeController: themeCtrl,

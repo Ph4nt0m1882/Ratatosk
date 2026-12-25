@@ -270,6 +270,9 @@ class RatatoskProvider(BaseProvider):
         search_mode: SearchMode = StandardSearchMode(),
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
+        tool_discovery_mode: str = "dynamic",
+        discovered_sources: list[str] | None = None,
+        client_tools: list[Any] | None = None,
         unlocked_tools: list[str] | None = None,
         instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
@@ -285,6 +288,9 @@ class RatatoskProvider(BaseProvider):
             search_mode=search_mode,
             temperature=temperature,
             enable_builtin_tools=enable_builtin_tools,
+            tool_discovery_mode=tool_discovery_mode,
+            discovered_sources=discovered_sources,
+            client_tools=client_tools,
             unlocked_tools=unlocked_tools,
             instant_context=instant_context,
         ):

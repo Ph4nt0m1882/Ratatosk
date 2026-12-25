@@ -44,16 +44,16 @@ from ratatosk.providers.schemas import (
     ToolCallEvent,
 )
 from ratatosk.tools import (
+    DISCOVER_TOOLS_NAME,
     GENERATE_IMAGE_TOOL_NAME,
     IMAGE_GENERATION_TASK,
     DelegationModelCandidate,
-    MCPToolBinding,
+    DynamicToolSession,
     ToolContext,
     ToolExecutionResult,
     apply_post_tool_hooks,
-    build_openai_generate_image_tool,
     builtin_registry,
-    discover_mcp_tools,
+    client_tool_broker,
     execute_mcp_tool,
     get_active_hooks,
     resolve_delegation_models,
@@ -746,7 +746,7 @@ class OpenAICompatibleProvider(BaseProvider):
         except Exception:  # noqa: BLE001
             return {self.provider_id: active_catalog}
 
-    async def _build_tools_payload(
+    async def _build_tool_session(
         self,
         *,
         active_model: str,
@@ -754,49 +754,17 @@ class OpenAICompatibleProvider(BaseProvider):
         user_id: str | None,
         is_admin: bool,
         enable_builtin_tools: bool,
+        tool_discovery_mode: str,
+        discovered_sources: list[str] | None,
+        client_tools: list[Any] | None,
         unlocked_tools: list[str] | None,
         policy: EffectiveAccessPolicy | None = None,
-    ) -> tuple[
-        list[dict[str, Any]],
-        dict[str, MCPToolBinding],
-        list[DelegationModelCandidate],
-    ]:
-        if not enable_builtin_tools or not self.config.supports_tools:
-            return [], {}, []
-
-        allow_builtin = bool(policy.get("tools.use_builtin")) if policy else True
-        allow_mcp = bool(policy.get("tools.use_mcp")) if policy else True
-        allow_mcp_stdio = bool(policy.get("tools.use_mcp_stdio")) if policy else True
+    ) -> DynamicToolSession:
         allow_image_gen = (
             bool(policy.get("capabilities.generate_image")) if policy else True
         )
-
-        openai_tools: list[dict[str, Any]] = []
-        if allow_builtin:
-            openai_tools.extend(
-                builtin_registry.get_openai_tools(unlocked_tools, is_admin=is_admin)
-            )
-
-        mcp_bindings: dict[str, MCPToolBinding] = {}
-        if allow_mcp:
-            mcp_decls, mcp_bindings = await discover_mcp_tools(
-                user_id, allow_stdio=allow_mcp_stdio
-            )
-            for decl in mcp_decls:
-                openai_tools.append(
-                    {
-                        "type": "function",
-                        "function": {
-                            "name": decl["name"],
-                            "description": decl.get("description") or decl["name"],
-                            "parameters": decl.get("parameters_json_schema")
-                            or {"type": "object", "properties": {}},
-                        },
-                    }
-                )
-
         image_candidates: list[DelegationModelCandidate] = []
-        if allow_image_gen:
+        if enable_builtin_tools and self.config.supports_tools and allow_image_gen:
             provider_catalogs = await self._collect_delegation_catalogs(active_catalog)
             image_candidates = resolve_delegation_models(
                 task=IMAGE_GENERATION_TASK,
@@ -805,11 +773,20 @@ class OpenAICompatibleProvider(BaseProvider):
                 provider_catalogs=provider_catalogs,
                 allow_cross_provider=True,
             )
-            image_tool = build_openai_generate_image_tool(image_candidates)
-            if image_tool is not None:
-                openai_tools.append(image_tool)
 
-        return openai_tools, mcp_bindings, image_candidates
+        session = DynamicToolSession(
+            user_id=user_id,
+            is_admin=is_admin,
+            enable_builtin_tools=enable_builtin_tools and self.config.supports_tools,
+            unlocked_tools=unlocked_tools,
+            policy=policy,
+            mode="eager" if tool_discovery_mode == "eager" else "dynamic",
+            client_tools=list(client_tools or []),
+            image_candidates=image_candidates,
+            initial_discovered_sources=list(discovered_sources or []),
+        )
+        await session.initialize()
+        return session
 
     async def chat_stream(
         self,
@@ -822,6 +799,9 @@ class OpenAICompatibleProvider(BaseProvider):
         search_mode: SearchMode = _DEFAULT_SEARCH_MODE,
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
+        tool_discovery_mode: str = "dynamic",
+        discovered_sources: list[str] | None = None,
+        client_tools: list[Any] | None = None,
         unlocked_tools: list[str] | None = None,
         instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
@@ -871,19 +851,19 @@ class OpenAICompatibleProvider(BaseProvider):
                 latest_user_idx=latest_user_idx,
             )
             user_policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
-            allow_builtin = bool(user_policy.get("tools.use_builtin"))
-            allow_mcp = bool(user_policy.get("tools.use_mcp"))
-            allow_image_gen = bool(user_policy.get("capabilities.generate_image"))
-
-            openai_tools, mcp_bindings, image_candidates = await self._build_tools_payload(
+            tool_session = await self._build_tool_session(
                 active_model=namespaced_model,
                 active_catalog=catalog,
                 user_id=user_id,
                 is_admin=is_admin,
                 enable_builtin_tools=enable_builtin_tools,
+                tool_discovery_mode=tool_discovery_mode,
+                discovered_sources=discovered_sources,
+                client_tools=client_tools,
                 unlocked_tools=unlocked_tools,
                 policy=user_policy,
             )
+            image_candidates = tool_session.image_candidates
 
             endpoint = build_openai_endpoint(self.config.base_url, "chat/completions")
             headers = _build_request_headers(
@@ -903,7 +883,7 @@ class OpenAICompatibleProvider(BaseProvider):
             resolved_remote_model = remote_model
             got_any_chunk = False
             include_stream_options = True
-            include_tools = bool(openai_tools)
+            include_tools = True
 
             active_hooks = await get_active_hooks(user_id)
             tool_ctx = ToolContext(
@@ -919,6 +899,7 @@ class OpenAICompatibleProvider(BaseProvider):
                     round_text = ""
                     round_tool_calls: dict[int, dict[str, Any]] = {}
                     think_splitter = _ThinkTagStreamSplitter()
+                    round_openai_tools = tool_session.get_openai_tools()
 
                     while True:
                         payload: dict[str, Any] = {
@@ -929,8 +910,8 @@ class OpenAICompatibleProvider(BaseProvider):
                         }
                         if include_stream_options:
                             payload["stream_options"] = {"include_usage": True}
-                        if include_tools and openai_tools:
-                            payload["tools"] = openai_tools
+                        if include_tools and round_openai_tools:
+                            payload["tools"] = round_openai_tools
 
                         async with client.stream(
                             "POST", endpoint, headers=headers, json=payload
@@ -1119,8 +1100,25 @@ class OpenAICompatibleProvider(BaseProvider):
                         if blocked_res is not None:
                             exec_res = blocked_res
                         else:
-                            if (
-                                allow_image_gen
+                            if call_name == DISCOVER_TOOLS_NAME:
+                                exec_res = await tool_session.handle_discover_tools(
+                                    parsed_args
+                                )
+                            elif call_name in tool_session.client_tools_by_name:
+                                ct_spec = tool_session.client_tools_by_name[call_name]
+                                req_ev, pending_inv = client_tool_broker.create_invocation(
+                                    tool_name=call_name,
+                                    command_id=ct_spec.command_id,
+                                    args=parsed_args,
+                                    user_id=user_id,
+                                    conversation_id=conversation_id,
+                                )
+                                yield req_ev
+                                exec_res = await client_tool_broker.wait_for_result(
+                                    pending_inv
+                                )
+                            elif (
+                                tool_session.allow_image_gen
                                 and call_name == GENERATE_IMAGE_TOOL_NAME
                                 and image_candidates
                             ):
@@ -1144,11 +1142,15 @@ class OpenAICompatibleProvider(BaseProvider):
                                 del_cost = exec_res.output.get("cost")
                                 if isinstance(del_cost, (int, float)) and del_cost > 0:
                                     delegated_cost += float(del_cost)
-                            elif allow_mcp and call_name in mcp_bindings:
-                                exec_res = await execute_mcp_tool(
-                                    mcp_bindings[call_name], parsed_args, tool_ctx
+                            elif (
+                                mcp_binding := await tool_session.resolve_mcp_binding(
+                                    call_name
                                 )
-                            elif allow_builtin:
+                            ) is not None:
+                                exec_res = await execute_mcp_tool(
+                                    mcp_binding, parsed_args, tool_ctx
+                                )
+                            elif tool_session.allow_builtin:
                                 exec_res = await builtin_registry.execute(
                                     call_name, parsed_args, tool_ctx
                                 )

@@ -331,6 +331,7 @@ async def stream_google_delegated_image(
     gen_config: dict[str, Any] = {
         "response_modalities": ["IMAGE"],
         "image_config": {"aspect_ratio": aspect_ratio},
+        "automatic_function_calling": {"disable": True},
     }
 
     task_rules_prompt = await get_task_scoped_rules_prompt(

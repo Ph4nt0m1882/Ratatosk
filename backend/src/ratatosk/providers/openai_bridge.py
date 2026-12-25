@@ -430,7 +430,7 @@ def _build_google_chat_config(
     params: dict[str, Any],
     enable_web_search: bool = False,
 ) -> dict[str, Any]:
-    cfg: dict[str, Any] = {}
+    cfg: dict[str, Any] = {"automatic_function_calling": {"disable": True}}
     if system_instruction:
         cfg["system_instruction"] = system_instruction
     if params.get("temperature") is not None:
@@ -978,6 +978,7 @@ async def run_openai_image_generation(
                     config={
                         "response_modalities": ["IMAGE"],
                         "image_config": {"aspect_ratio": eff_ratio},
+                        "automatic_function_calling": {"disable": True},
                     },
                 )
 
@@ -1101,6 +1102,7 @@ async def run_openai_audio_speech(
                         "prebuilt_voice_config": {"voice_name": gemini_voice}
                     }
                 },
+                "automatic_function_calling": {"disable": True},
             },
         )
         audio_bytes: bytes | None = None
@@ -1212,7 +1214,7 @@ async def run_openai_audio_transcription(
         if prompt:
             instruction += f"\nContext hint: {prompt}"
 
-        g_cfg: dict[str, Any] = {}
+        g_cfg: dict[str, Any] = {"automatic_function_calling": {"disable": True}}
         if temperature is not None:
             g_cfg["temperature"] = float(temperature)
 

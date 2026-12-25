@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/auth/session_controller.dart';
 import '../core/commands/command_palette_drawer.dart';
 import '../core/commands/command_registry.dart';
+import '../core/l10n/language_picker_panel.dart';
 import '../core/l10n/locale_controller.dart';
 import '../design_system/design_system.dart';
 import '../features/chat/controllers/chat_controller.dart';
@@ -70,6 +71,7 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
 
   bool _sidebarOpen = true;
   bool _paletteOpen = false;
+  bool _languagePickerOpen = false;
   bool _settingsOpen = false;
   bool _commandsRegistered = false;
   SettingsCategory _settingsInitialCategory = SettingsCategory.appearance;
@@ -245,14 +247,37 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
   void _registerCoreCommands(BuildContext context) {
     final l10n = context.l10n;
     final concepts = _concepts(context);
+    final themeIds = [for (final t in widget.themeController.allThemes) t.id];
     widget.commandRegistry.registerAll([
       AppCommand(
-        id: 'nav.chat',
+        id: 'chat.new',
         title: l10n.sidebarNewChat,
+        category: l10n.catNavigation,
+        icon: Icons.add_comment_outlined,
+        visibility: CommandVisibility.exposed,
+        aiDescription:
+            'Open a brand-new blank conversation in the Ratatosk chat workspace.',
+        handler: (_) {
+          _openPaneFromCommand('chat');
+          if (widget.chatController.isStreaming) {
+            widget.chatController.scheduleNewConversationAfterStream();
+            return {'ok': true, 'status': 'scheduled_after_reply'};
+          }
+          widget.chatController.startNewConversation();
+          return {'ok': true, 'status': 'started'};
+        },
+      ),
+      AppCommand(
+        id: 'nav.chat',
+        title: l10n.navChat,
         category: l10n.catNavigation,
         icon: Icons.auto_awesome_rounded,
         visibility: CommandVisibility.exposed,
-        handler: (_) => _openPaneFromCommand('chat'),
+        aiDescription: 'Switch the main workspace pane to the Chat view.',
+        handler: (_) {
+          _openPaneFromCommand('chat');
+          return {'ok': true, 'pane': 'chat'};
+        },
       ),
       for (final c in concepts)
         AppCommand(
@@ -262,7 +287,11 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
           category: l10n.catNavigation,
           icon: c.icon,
           visibility: CommandVisibility.exposed,
-          handler: (_) => _openPaneFromCommand(c.id),
+          aiDescription: 'Open the "${c.title}" (${c.id}) universe pane.',
+          handler: (_) {
+            _openPaneFromCommand(c.id);
+            return {'ok': true, 'pane': c.id};
+          },
         ),
       for (final c in concepts)
         AppCommand(
@@ -271,15 +300,64 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
           category: l10n.catWorkspace,
           icon: Icons.vertical_split_rounded,
           visibility: CommandVisibility.kornak,
-          handler: (_) => _openPaneFromCommand(c.id, split: true),
+          aiDescription: 'Open "${c.title}" in a split side-by-side pane.',
+          handler: (_) {
+            _openPaneFromCommand(c.id, split: true);
+            return {'ok': true, 'pane': c.id, 'split': true};
+          },
         ),
+      AppCommand(
+        id: 'ui.sidebar.set',
+        title: 'Sidebar',
+        category: l10n.catWorkspace,
+        icon: Icons.view_sidebar_outlined,
+        visibility: CommandVisibility.exposed,
+        hiddenFromPalette: true,
+        aiDescription: 'Expand or collapse the left conversations sidebar.',
+        parametersSchema: const {
+          'type': 'object',
+          'properties': {
+            'open': {
+              'type': 'boolean',
+              'description': 'True to show the sidebar, false to collapse it.',
+            },
+          },
+          'required': ['open'],
+        },
+        handler: (args) {
+          final next = args['open'] == true;
+          if (mounted) setState(() => _sidebarOpen = next);
+          return {'ok': true, 'sidebar_open': next};
+        },
+      ),
       AppCommand(
         id: 'ui.settings.open',
         title: l10n.cmdOpenSettings,
         category: l10n.catSystem,
         icon: Icons.tune_rounded,
-        visibility: CommandVisibility.kornak,
-        handler: (_) => _openSettings(SettingsCategory.appearance),
+        visibility: CommandVisibility.exposed,
+        aiDescription:
+            'Open the Ratatosk Settings overlay on a specific category (appearance, models, about).',
+        parametersSchema: const {
+          'type': 'object',
+          'properties': {
+            'category': {
+              'type': 'string',
+              'enum': ['appearance', 'models', 'about'],
+              'description': 'Optional settings tab to focus.',
+            },
+          },
+        },
+        handler: (args) {
+          final rawCat = args['category']?.toString().toLowerCase() ?? 'appearance';
+          final cat = switch (rawCat) {
+            'models' => SettingsCategory.models,
+            'about' => SettingsCategory.about,
+            _ => SettingsCategory.appearance,
+          };
+          _openSettings(cat);
+          return {'ok': true, 'category': cat.name};
+        },
       ),
       AppCommand(
         id: 'ui.appearance.open',
@@ -287,28 +365,165 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
         category: l10n.catAppearance,
         icon: Icons.palette_outlined,
         visibility: CommandVisibility.kornak,
-        handler: (_) => _openSettings(SettingsCategory.appearance),
+        handler: (_) {
+          _openSettings(SettingsCategory.appearance);
+          return {'ok': true, 'category': 'appearance'};
+        },
+      ),
+      AppCommand(
+        id: 'ui.theme.list',
+        title: l10n.themeStudioTitle,
+        category: l10n.catAppearance,
+        icon: Icons.palette_outlined,
+        visibility: CommandVisibility.exposed,
+        hiddenFromPalette: true,
+        aiDescription:
+            'List all available Ratatosk visual themes (system, accessibility, custom) and the active theme ID.',
+        handler: (_) {
+          final activeId = widget.themeController.activeThemeId;
+          return {
+            'ok': true,
+            'active_theme_id': activeId,
+            'themes': [
+              for (final t in widget.themeController.allThemes)
+                {
+                  'id': t.id,
+                  'name': t.name,
+                  'category': t.category.name,
+                  'active': t.id == activeId,
+                },
+            ],
+          };
+        },
       ),
       AppCommand(
         id: 'ui.theme.set',
         title: l10n.themeStudioTitle,
         category: l10n.catAppearance,
         icon: Icons.color_lens_outlined,
-        visibility: CommandVisibility.kornak,
+        visibility: CommandVisibility.exposed,
         hiddenFromPalette: true,
-        handler: (args) {
-          final id = args['theme_id']?.toString();
-          if (id != null) return widget.themeController.selectTheme(id);
-          return null;
+        aiDescription:
+            'Change the active Ratatosk UI theme immediately. Available IDs: ${themeIds.join(', ')}.',
+        parametersSchema: {
+          'type': 'object',
+          'properties': {
+            'theme_id': {
+              'type': 'string',
+              'description':
+                  'Exact theme ID to activate (call ui.theme.list if unsure).',
+              'enum': themeIds,
+            },
+          },
+          'required': ['theme_id'],
+        },
+        handler: (args) async {
+          final id = args['theme_id']?.toString().trim();
+          if (id == null || id.isEmpty) {
+            return {'ok': false, 'error': 'theme_id is required.'};
+          }
+          final matched = widget.themeController.allThemes.where((t) => t.id == id);
+          if (matched.isEmpty) {
+            return {
+              'ok': false,
+              'error': 'Unknown theme "$id".',
+              'available_theme_ids': [
+                for (final t in widget.themeController.allThemes) t.id,
+              ],
+            };
+          }
+          await widget.themeController.selectTheme(id);
+          return {
+            'ok': true,
+            'theme_id': id,
+            'theme_name': matched.first.name,
+          };
         },
       ),
       AppCommand(
-        id: 'ui.locale.toggle',
+        id: 'ui.locale.list',
         title: l10n.cmdToggleLanguage,
         category: l10n.catSystem,
         icon: Icons.translate_rounded,
-        visibility: CommandVisibility.kornak,
-        handler: (_) => widget.localeController.toggleLocale(),
+        visibility: CommandVisibility.exposed,
+        hiddenFromPalette: true,
+        aiDescription:
+            'List all available Ratatosk interface languages (built-in English + GitHub community language packs) and the active language code.',
+        handler: (_) async {
+          if (!widget.localeController.hasSyncedCatalogOnce) {
+            await widget.localeController.refreshAvailableLanguages();
+          }
+          final active = widget.localeController.activeLanguage;
+          return {
+            'ok': true,
+            'active_locale': active.code,
+            'languages': [
+              for (final lang in widget.localeController.availableLanguages)
+                {
+                  'code': lang.code,
+                  'native_name': lang.nativeName,
+                  'english_name': lang.englishName,
+                  'cached': widget.localeController.isPackCached(lang.code),
+                  'active': lang.code == active.code,
+                },
+            ],
+          };
+        },
+      ),
+      AppCommand(
+        id: 'ui.locale.set',
+        title: l10n.cmdToggleLanguage,
+        category: l10n.catSystem,
+        icon: Icons.translate_rounded,
+        visibility: CommandVisibility.exposed,
+        hiddenFromPalette: true,
+        aiDescription:
+            'Set the Ratatosk interface language explicitly by ISO language code (e.g. "en", "fr", "es", "de", "ja"). Downloads the pack from GitHub automatically if not cached; call ui.locale.list to inspect all available codes.',
+        parametersSchema: const {
+          'type': 'object',
+          'properties': {
+            'locale': {
+              'type': 'string',
+              'description':
+                  'Target ISO 639-1 language code (e.g. "en", "fr", "es").',
+            },
+          },
+          'required': ['locale'],
+        },
+        handler: (args) async {
+          final code = args['locale']?.toString().trim().toLowerCase() ?? '';
+          if (code.isEmpty) {
+            return {'ok': false, 'error': 'locale code is required.'};
+          }
+          final ok = await widget.localeController.setLocaleByCode(code);
+          if (!ok) {
+            return {
+              'ok': false,
+              'error':
+                  widget.localeController.lastError ??
+                  'Language "$code" is unavailable.',
+              'available_codes': widget.localeController.availableCodes,
+            };
+          }
+          final active = widget.localeController.activeLanguage;
+          return {
+            'ok': true,
+            'locale': active.code,
+            'language_name': active.nativeName,
+          };
+        },
+      ),
+      AppCommand(
+        id: 'ui.locale.picker.open',
+        title: l10n.cmdToggleLanguage,
+        category: l10n.catSystem,
+        icon: Icons.translate_rounded,
+        visibility: CommandVisibility.exposed,
+        aiDescription: 'Open the searchable language picker panel.',
+        handler: (_) {
+          if (mounted) setState(() => _languagePickerOpen = true);
+          return {'ok': true};
+        },
       ),
       AppCommand(
         id: 'app.about.open',
@@ -316,7 +531,11 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
         category: l10n.catSystem,
         icon: Icons.info_outline_rounded,
         visibility: CommandVisibility.exposed,
-        handler: (_) => _openSettings(SettingsCategory.about),
+        aiDescription: 'Open the About & Credits panel of Ratatosk.',
+        handler: (_) {
+          _openSettings(SettingsCategory.about);
+          return {'ok': true, 'category': 'about'};
+        },
       ),
       AppCommand(
         id: 'yggdrasil',
@@ -465,10 +684,16 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
                                   paneRegistry: panes,
                                   settingsButtonKey: _topBarSettingsKey,
                                   settingsOpen: _settingsOpen,
+                                  languagePickerOpen: _languagePickerOpen,
                                   onCloseSettings: _closeSettings,
-                                  onTogglePalette: () => setState(
-                                    () => _paletteOpen = !_paletteOpen,
-                                  ),
+                                  onTogglePalette: () => setState(() {
+                                    _languagePickerOpen = false;
+                                    _paletteOpen = !_paletteOpen;
+                                  }),
+                                  onToggleLanguagePicker: () => setState(() {
+                                    _paletteOpen = false;
+                                    _languagePickerOpen = !_languagePickerOpen;
+                                  }),
                                   onOpenSettings: _toggleSettings,
                                 ),
                                 Expanded(
@@ -674,6 +899,40 @@ class _RatatoskAppShellState extends State<RatatoskAppShell>
                                   setState(() => _paletteOpen = false),
                               searchHint: l10n.cmdPaletteHint,
                               emptyLabel: l10n.cmdPaletteEmpty,
+                            ),
+                            Align(
+                              alignment: Alignment.topRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: DsSlideReveal(
+                                  visible: _languagePickerOpen,
+                                  fromTop: true,
+                                  child: _languagePickerOpen
+                                      ? TapRegion(
+                                          onTapOutside: (_) => setState(
+                                            () => _languagePickerOpen = false,
+                                          ),
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 340,
+                                            ),
+                                            child: LanguagePickerPanel(
+                                              localeController:
+                                                  widget.localeController,
+                                              onSelected: () => setState(
+                                                () =>
+                                                    _languagePickerOpen = false,
+                                              ),
+                                              onClose: () => setState(
+                                                () =>
+                                                    _languagePickerOpen = false,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ),
                             ),
                             EasterEggRevealBar(registry: widget.easterEggs),
                           ],

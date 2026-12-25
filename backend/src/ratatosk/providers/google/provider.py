@@ -44,16 +44,16 @@ from ratatosk.providers.schemas import (
     ToolCallEvent,
 )
 from ratatosk.tools import (
+    DISCOVER_TOOLS_NAME,
     GENERATE_IMAGE_TOOL_NAME,
     IMAGE_GENERATION_TASK,
     DelegationModelCandidate,
-    MCPToolBinding,
+    DynamicToolSession,
     ToolContext,
     ToolExecutionResult,
     apply_post_tool_hooks,
-    build_generate_image_declaration,
     builtin_registry,
-    discover_mcp_tools,
+    client_tool_broker,
     execute_mcp_tool,
     extract_grounding_sources,
     fetch_and_store_web_image,
@@ -709,6 +709,9 @@ class GoogleProvider(BaseProvider):
         search_mode: SearchMode = StandardSearchMode(),
         temperature: float = 0.7,
         enable_builtin_tools: bool = True,
+        tool_discovery_mode: str = "dynamic",
+        discovered_sources: list[str] | None = None,
+        client_tools: list[Any] | None = None,
         unlocked_tools: list[str] | None = None,
         instant_context: InstantContext | None = None,
     ) -> AsyncIterator[StreamEvent]:
@@ -791,9 +794,6 @@ class GoogleProvider(BaseProvider):
 
             user_policy = await resolve_user_policy_by_id(user_id, is_admin=is_admin)
             allow_web_search = bool(user_policy.get("capabilities.web_search"))
-            allow_builtin = bool(user_policy.get("tools.use_builtin"))
-            allow_mcp = bool(user_policy.get("tools.use_mcp"))
-            allow_mcp_stdio = bool(user_policy.get("tools.use_mcp_stdio"))
             allow_image_gen = bool(user_policy.get("capabilities.generate_image"))
 
             if not allow_web_search:
@@ -806,15 +806,7 @@ class GoogleProvider(BaseProvider):
                     else FULL_SEARCH_DIRECTIVE
                 )
 
-            config: dict[str, Any] = {
-                "temperature": temperature,
-                "automatic_function_calling": {"disable": True},
-            }
-            if final_system_prompt:
-                config["system_instruction"] = final_system_prompt
-
-            tools_cfg: list[dict[str, Any]] = []
-            mcp_bindings: dict[str, MCPToolBinding] = {}
+            server_side_tools_cfg: list[dict[str, Any]] = []
             image_candidates: list[DelegationModelCandidate] = []
             is_gemma = (
                 model.lower().startswith("gemma")
@@ -824,46 +816,35 @@ class GoogleProvider(BaseProvider):
                 model_entry.get("features", {}).get("function_calling", True)
             )
             has_server_side_tools = not isinstance(search_mode, NoSearchMode)
-            has_fn_declarations = False
 
             if has_server_side_tools:
-                tools_cfg.append({"google_search": {}})
+                server_side_tools_cfg.append({"google_search": {}})
                 if not is_gemma:
-                    tools_cfg.append({"url_context": {}})
+                    server_side_tools_cfg.append({"url_context": {}})
 
-            if enable_builtin_tools and supports_fn_calling:
-                declarations: list[dict[str, Any]] = []
-                if allow_builtin:
-                    declarations.extend(
-                        builtin_registry.get_google_declarations(
-                            unlocked_tools, is_admin=is_admin
-                        )
-                    )
-                if allow_mcp:
-                    mcp_declarations, mcp_bindings = await discover_mcp_tools(
-                        user_id, allow_stdio=allow_mcp_stdio
-                    )
-                    declarations.extend(mcp_declarations)
-                if allow_image_gen:
-                    image_candidates = resolve_delegation_models(
-                        task=IMAGE_GENERATION_TASK,
-                        active_model=model,
-                        active_provider_id=self.provider_id,
-                        provider_catalogs={self.provider_id: models_catalog},
-                    )
-                    image_decl = build_generate_image_declaration(image_candidates)
-                    if image_decl is not None:
-                        declarations.append(image_decl)
-                if declarations:
-                    tools_cfg.append({"function_declarations": declarations})
-                    has_fn_declarations = True
+            if enable_builtin_tools and supports_fn_calling and allow_image_gen:
+                image_candidates = resolve_delegation_models(
+                    task=IMAGE_GENERATION_TASK,
+                    active_model=model,
+                    active_provider_id=self.provider_id,
+                    provider_catalogs={self.provider_id: models_catalog},
+                )
 
-            if tools_cfg:
-                config["tools"] = tools_cfg
-            if has_server_side_tools and has_fn_declarations:
-                config["tool_config"] = {
-                    "include_server_side_tool_invocations": True
-                }
+            effective_discovery_mode = (
+                "eager" if tool_discovery_mode == "eager" else "dynamic"
+            )
+            tool_session = DynamicToolSession(
+                user_id=user_id,
+                is_admin=is_admin,
+                enable_builtin_tools=enable_builtin_tools and supports_fn_calling,
+                unlocked_tools=unlocked_tools,
+                policy=user_policy,
+                mode=effective_discovery_mode,
+                client_tools=list(client_tools or []),
+                image_candidates=image_candidates,
+                initial_discovered_sources=list(discovered_sources or []),
+            )
+            await tool_session.initialize()
 
             full_thoughts = ""
             full_message = ""
@@ -882,6 +863,24 @@ class GoogleProvider(BaseProvider):
             )
 
             for _round in range(MAX_TOOL_ROUNDS):
+                config: dict[str, Any] = {
+                    "temperature": temperature,
+                    "automatic_function_calling": {"disable": True},
+                }
+                if final_system_prompt:
+                    config["system_instruction"] = final_system_prompt
+
+                round_tools_cfg = list(server_side_tools_cfg)
+                fn_declarations = tool_session.get_google_declarations()
+                if fn_declarations:
+                    round_tools_cfg.append({"function_declarations": fn_declarations})
+                if round_tools_cfg:
+                    config["tools"] = round_tools_cfg
+                if has_server_side_tools and fn_declarations:
+                    config["tool_config"] = {
+                        "include_server_side_tool_invocations": True
+                    }
+
                 response = await self._client.aio.models.generate_content_stream(
                     model=model,
                     contents=contents,
@@ -956,18 +955,7 @@ class GoogleProvider(BaseProvider):
                                 yield ToolCallEvent(
                                     id=call_id, name=call_name, args=call_args
                                 )
-                                if enable_builtin_tools and (
-                                    (
-                                        allow_builtin
-                                        and builtin_registry.get(call_name) is not None
-                                    )
-                                    or (allow_mcp and call_name in mcp_bindings)
-                                    or (
-                                        allow_image_gen
-                                        and call_name == GENERATE_IMAGE_TOOL_NAME
-                                        and bool(image_candidates)
-                                    )
-                                ):
+                                if await tool_session.can_execute(call_name):
                                     pending_builtin_calls.append(
                                         (
                                             call_id,
@@ -1030,7 +1018,28 @@ class GoogleProvider(BaseProvider):
                     if blocked_res is not None:
                         exec_res = blocked_res
                     else:
-                        if call_name == GENERATE_IMAGE_TOOL_NAME and image_candidates:
+                        if call_name == DISCOVER_TOOLS_NAME:
+                            exec_res = await tool_session.handle_discover_tools(
+                                call_args
+                            )
+                        elif call_name in tool_session.client_tools_by_name:
+                            ct_spec = tool_session.client_tools_by_name[call_name]
+                            req_ev, pending_inv = client_tool_broker.create_invocation(
+                                tool_name=call_name,
+                                command_id=ct_spec.command_id,
+                                args=call_args,
+                                user_id=user_id,
+                                conversation_id=conversation_id,
+                            )
+                            yield req_ev
+                            exec_res = await client_tool_broker.wait_for_result(
+                                pending_inv
+                            )
+                        elif (
+                            call_name == GENERATE_IMAGE_TOOL_NAME
+                            and tool_session.allow_image_gen
+                            and image_candidates
+                        ):
                             exec_res = ToolExecutionResult(
                                 output={"error": "Image generation returned no result."}
                             )
@@ -1061,9 +1070,13 @@ class GoogleProvider(BaseProvider):
                                 delegated_cost += await self.calcul_price(
                                     del_model, d_out, is_input=False
                                 )
-                        elif call_name in mcp_bindings:
+                        elif (
+                            mcp_binding := await tool_session.resolve_mcp_binding(
+                                call_name
+                            )
+                        ) is not None:
                             exec_res = await execute_mcp_tool(
-                                mcp_bindings[call_name], call_args, tool_ctx
+                                mcp_binding, call_args, tool_ctx
                             )
                         else:
                             exec_res = await builtin_registry.execute(
@@ -1369,6 +1382,9 @@ class GoogleProvider(BaseProvider):
                 max_output_tokens=max_output_tokens,
                 response_mime_type="application/json",
                 response_json_schema=schema,
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                    disable=True
+                ),
             ),
         )
         raw_text = (getattr(response, "text", None) or "").strip()

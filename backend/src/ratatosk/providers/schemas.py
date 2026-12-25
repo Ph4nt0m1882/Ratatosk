@@ -76,6 +76,15 @@ class ToolConfirmationEvent(BaseModel):
     timeout_seconds: float = 120.0
 
 
+class ClientToolRequestEvent(BaseModel):
+    type: Literal["client_tool_request"] = "client_tool_request"
+    invocation_id: str
+    tool_name: str
+    command_id: str
+    args: dict[str, Any] = {}
+    timeout_seconds: float = 30.0
+
+
 class AttachmentEvent(BaseModel):
     type: Literal["attachment"] = "attachment"
     id: str
@@ -148,6 +157,7 @@ type StreamEvent = (
     | ToolResultEvent
     | HookEvent
     | ToolConfirmationEvent
+    | ClientToolRequestEvent
     | ImageProgressEvent
     | AttachmentEvent
     | SourcesEvent
